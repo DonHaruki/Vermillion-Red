@@ -1,0 +1,5 @@
+[
+  { "label": "Local username path", "pattern": "Users[/\\\\]+YOUR_USERNAME", "ignore_case": true },
+  { "label": "Streaming UID", "pattern": "YOUR_STREAMING_UID", "ignore_case": false },
+  { "label": "Personal name", "pattern": "YOUR_REAL_NAME", "ignore_case": false }
+]

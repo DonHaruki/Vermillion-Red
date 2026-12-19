@@ -1,0 +1,17 @@
+{
+  "name": "朱红音志 · Vermillion-Red",
+  "short_name": "朱红音志",
+  "description": "和纸书志与午夜黑胶双调的交互式私人无损听歌馆藏",
+  "start_url": "./#overview",
+  "display": "standalone",
+  "background_color": "#F6F2EA",
+  "theme_color": "#B8332A",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

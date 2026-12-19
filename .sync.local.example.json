@@ -1,0 +1,11 @@
+{
+  "db_path": "path/to/foobar2000-v2/metadb.sqlite",
+  "config_db_path": "path/to/foobar2000-v2/config.sqlite",
+  "music_root": "path/to/music/library",
+  "work_dir": "path/to/analysis/work",
+  "obsidian_attach": "path/to/plates/attachments",
+  "report_dir": "path/to/markdown/essays",
+  "extra_scrub_patterns": [
+    { "pattern": "YOUR_STREAMING_UID", "replacement": "[REDACTED]", "ignore_case": false }
+  ]
+}

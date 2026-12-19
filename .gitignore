@@ -1,0 +1,9 @@
+# Local-only configs containing personal paths or privacy blocklists
+.privacy_patterns.local.json
+.sync.local.json
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
