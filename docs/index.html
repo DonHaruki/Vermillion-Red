@@ -61,6 +61,14 @@
           <span class="search-label">检索馆藏</span>
           <kbd>/</kbd>
         </button>
+        <button type="button" class="pick-trigger" id="header-pick-btn" title="从少播宝藏与久违遗珠中物理翻牌抽碟">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="3" y="4" width="11" height="12" rx="1" />
+            <path d="M14 6.5h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-2" />
+            <circle cx="8.5" cy="10" r="2.2" />
+          </svg>
+          <span class="pick-label">替我挑一张</span>
+        </button>
         <button type="button" class="theme-toggle" id="theme-toggle" title="切换昼/夜氛围主题" aria-label="切换明调和纸或暗调黑胶主题">
           <span class="theme-dot" aria-hidden="true"></span>
           <span id="theme-toggle-label">昼 · 和纸</span>
@@ -117,14 +125,14 @@
     <button type="button" class="lightbox-nav lightbox-next" id="lightbox-next" aria-label="下一张">›</button>
   </div>
 
-  <!-- 全局：今夜开盲盒拆封仪式弹窗 -->
-  <div class="modal-backdrop" id="blindbox-modal" role="dialog" aria-modal="true" aria-label="今夜开盲盒" hidden>
+  <!-- 全局：盲盒抽碟物理翻牌弹窗 -->
+  <div class="modal-backdrop" id="blindbox-modal" role="dialog" aria-modal="true" aria-label="盲盒抽碟 · 替我挑一张" hidden>
     <div class="blindbox-dialog" id="blindbox-dialog">
       <div class="blindbox-head">
-        <span class="mono drawer-id">UNPLAYED PICK · 今夜开盲盒</span>
-        <button type="button" class="icon-close" id="blindbox-close" aria-label="关闭盲盒">×</button>
+        <span class="mono drawer-id">CRATE FLIP · 替我挑一张</span>
+        <button type="button" class="icon-close" id="blindbox-close" aria-label="关闭抽碟">×</button>
       </div>
-      <div class="blindbox-body" id="blindbox-body"></div>
+      <div class="blindbox-body crate-body" id="blindbox-body"></div>
     </div>
   </div>
 

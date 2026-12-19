@@ -85,6 +85,10 @@
     audio: null,
     audioPlaying: false,
     audioTrackId: null,
+    // crate flip treasure picker
+    crateHistory: [],
+    crateTimers: [],
+    crateSeq: 0,
     // remote ambient BGM vinyl deck (preload="none" lazy load)
     bgm: {
       tracks: [],
@@ -371,7 +375,7 @@
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:4px;">
-            <button type="button" class="action-btn" id="ov-blindbox">今夜开盲盒</button>
+            <button type="button" class="action-btn" id="ov-blindbox">替我挑一张</button>
             <button type="button" class="ghost-btn" data-go="cabinet">入博物柜 →</button>
           </div>
         </aside>
@@ -396,7 +400,7 @@
         <div class="kpi-card is-sage">
           <div class="kpi-label">待拆封零播库存</div>
           <div class="kpi-val">${s.unplayed_tracks}<span class="kpi-unit">首</span></div>
-          <div class="kpi-note">净长 ${s.unplayed_hours} 小时 · 点击右上按钮揭封</div>
+          <div class="kpi-note">净长 ${s.unplayed_hours} 小时 · 留待有缘再遇</div>
         </div>
       </div>
 
@@ -585,10 +589,10 @@
         </div>
         <aside class="hero-side">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-            <span class="milestone-label">今夜开盲盒 · UNPLAYED</span>
-            <button type="button" class="action-btn" id="cat-blindbox">揭封一首未播</button>
+            <span class="milestone-label">宝藏抽碟 · CRATE FLIP</span>
+            <button type="button" class="action-btn" id="cat-blindbox">替我挑一张</button>
           </div>
-          <div class="milestone-meta">从 ${cat.tracks.filter((t) => t.plays === 0).length} 首零播待听库存中抽取一张藏品卡。</div>
+          <div class="milestone-meta">从 ${getTreasurePool(cat.tracks).pool.length} 首少播宝藏与久违遗珠中物理翻牌（排除 0 播）。</div>
           <div style="display:flex;gap:8px;align-items:center;padding-top:4px;">
             <div class="seg-group" id="cat-view-switch">
               <button type="button" class="seg-btn ${state.catView === "albums" ? "is-active" : ""}" data-cview="albums">唱片架</button>
@@ -1820,64 +1824,206 @@
     releaseDialog($("#specimen-drawer"));
   }
 
-  /* ==================== 今夜开盲盒：拆封仪式弹窗 ==================== */
+  /* ==================== 盲盒抽碟：实体唱片架物理翻牌（少播宝藏 / 久违遗珠） ==================== */
+  function parseTrackDateMs(str) {
+    if (!str) return 0;
+    const ms = Date.parse(String(str).replace(" ", "T"));
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  function getTreasurePool(tracks) {
+    const playedAll = (tracks || []).filter((t) => (t.plays || 0) > 0);
+    if (!playedAll.length) return { pool: [], refMs: Date.now() };
+    let refMs = 0;
+    playedAll.forEach((t) => {
+      const ms = parseTrackDateMs(t.last);
+      if (ms > refMs) refMs = ms;
+    });
+    if (!refMs) refMs = Date.now();
+
+    const nonComp = playedAll.filter((t) => t.shelf !== "编年合辑");
+    const base = nonComp.length >= 10 ? nonComp : playedAll;
+
+    const scored = base.map((t) => {
+      const lastMs = parseTrackDateMs(t.last);
+      const daysSilent = lastMs ? Math.max(0, Math.round((refMs - lastMs) / 86400000)) : 0;
+      const playW = t.plays >= 2 && t.plays <= 8 ? 2.4 : (t.plays === 1 ? 1.0 : 1.7);
+      const ageW = daysSilent >= 180 ? 1.8 : (daysSilent >= 30 ? 1.45 : 1.0);
+      const durW = t.dur > 0 && t.dur < 70 ? 0.2 : 1.0;
+      return { track: t, daysSilent, weight: playW * ageW * durW };
+    });
+
+    const filtered = scored.filter((x) => x.track.plays <= 8 || x.daysSilent >= 30);
+    return { pool: filtered.length >= 10 ? filtered : scored, refMs };
+  }
+
+  function formatTreasureReason(item) {
+    const { track, daysSilent } = item;
+    if (daysSilent >= 180) {
+      return `尘封遗珠 · ${Math.max(6, Math.round(daysSilent / 30))} 个月未听 · ${track.plays} 播`;
+    }
+    if (daysSilent >= 30) {
+      return `久违重逢 · 已 ${daysSilent} 天未听 · ${track.plays} 播`;
+    }
+    return `少播宝藏 · 仅播 ${track.plays} 次`;
+  }
+
+  function pickWeightedTreasure(pool) {
+    let cand = pool.filter((x) => !state.crateHistory.includes(x.track.id));
+    if (!cand.length) {
+      state.crateHistory = [];
+      cand = pool;
+    }
+    const totalW = cand.reduce((s, x) => s + x.weight, 0);
+    let r = Math.random() * totalW;
+    let chosen = cand[cand.length - 1];
+    for (const x of cand) {
+      r -= x.weight;
+      if (r <= 0) { chosen = x; break; }
+    }
+    state.crateHistory.push(chosen.track.id);
+    if (state.crateHistory.length > 12) state.crateHistory = state.crateHistory.slice(-12);
+
+    // 挑选 9 张封面尽量各不相同的陪跑唱片封套，保证哗啦翻掠质感丰富
+    const shuffled = pool.filter((x) => x.track.id !== chosen.track.id).sort(() => Math.random() - 0.5);
+    const decoys = [];
+    const usedCovers = new Set([chosen.track.cover || ""]);
+    for (const item of shuffled) {
+      if (decoys.length >= 9) break;
+      const cv = item.track.cover || "";
+      if (cv && !usedCovers.has(cv)) {
+        decoys.push(item.track);
+        usedCovers.add(cv);
+      }
+    }
+    for (const item of shuffled) {
+      if (decoys.length >= 9) break;
+      if (!decoys.includes(item.track)) decoys.push(item.track);
+    }
+    return { chosen, deck: [...decoys, chosen.track] };
+  }
+
+  function clearCrateTimers() {
+    state.crateSeq += 1;
+    state.crateTimers.forEach((id) => clearTimeout(id));
+    state.crateTimers = [];
+  }
+
   async function openBlindboxModal() {
+    clearCrateTimers();
+    const seq = state.crateSeq;
     const cat = await loadJSON("catalog.json");
-    const pool = cat.tracks.filter((t) => t.plays === 0);
+    if (seq !== state.crateSeq) return;
+
+    const { pool } = getTreasurePool(cat.tracks);
     if (!pool.length) {
-      showToast("曲库所有曲目均已点亮");
+      showToast("曲库暂无已播宝藏曲目可供抽取");
       return;
     }
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const { chosen, deck } = pickWeightedTreasure(pool);
+    const pick = chosen.track;
+    const reason = formatTreasureReason(chosen);
+
     const body = $("#blindbox-body");
-    body.className = "blindbox-body is-sealed";
+    body.className = "blindbox-body crate-body";
     body.innerHTML = `
-      <div class="unseal-stage" id="unseal-stage" title="点击揭开朱红封条">
-        <span class="unseal-vinyl" aria-hidden="true"></span>
-        ${coverHTML(pick.cover, pick.artist, "cover-lg")}
-        <span class="seal-ribbon">待 拆 封</span>
+      <div class="crate-stage" aria-live="polite">
+        <div class="crate-stack" id="crate-stack">
+          ${deck.map((t, i) => {
+            const isWinner = i === deck.length - 1;
+            const hiddenCls = i > 4 ? "is-hidden-back" : "";
+            return `
+              <div class="crate-card ${isWinner ? "is-winner" : ""} ${hiddenCls}" data-crate-i="${i}" style="--d:${i};" ${isWinner ? `title="点击立即打开档案卡"` : ""}>
+                ${isWinner ? `<span class="crate-vinyl" aria-hidden="true"></span>` : ""}
+                <div class="crate-cover">
+                  ${t.cover ? `<img src="${esc(t.cover)}" alt="${esc(t.artist)}" decoding="async" />` : `<div class="cover-fallback" style="width:100%;height:100%;"></div>`}
+                  <div class="crate-card-cap">${esc(t.artist)} · ${esc(t.title)}</div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        <div class="crate-slot" aria-hidden="true"></div>
       </div>
-      <div class="blindbox-info">
-        <div class="kicker" style="justify-content:center;margin-bottom:4px;">${esc(pick.id)} · ${esc(pick.fmt)} · ${fmtDur(pick.dur)}</div>
-        <h3 style="margin:0 0 4px;font-size:21px;">${esc(pick.title)}</h3>
-        <div class="muted" style="font-size:13.5px;margin-bottom:10px;">${esc(pick.artist)} · 《${esc(pick.album)}》${pick.year ? ` (${pick.year})` : ""}</div>
-        ${pick.intro !== null ? `<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-          <span class="pill">前奏 ${pick.intro}s</span>
-          <span class="pill">留白 ${pick.blank}%</span>
-          <span class="pill">${pick.mora} 拍/s</span>
-        </div>` : ""}
-        ${pick.quote ? `<div class="jp" style="font-size:13.5px;color:var(--ink-soft);margin-bottom:14px;">「${esc(pick.quote.orig)}」</div>` : ""}
+      <div class="crate-status mono" id="crate-live-label">正在拨动唱片架…</div>
+      <div class="crate-result" id="crate-result">
+        <div class="crate-reason">${esc(reason)}</div>
+        <h3 style="margin:0 0 4px;font-size:20px;">${esc(pick.title)}</h3>
+        <div class="muted" style="font-size:13px;">${esc(pick.artist)} · 《${esc(pick.album)}》${pick.year ? ` (${pick.year})` : ""}</div>
+        <div class="crate-auto-hint" id="crate-auto-hint">即将自动滑开右侧档案卡…</div>
         <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="action-btn" id="bb-open-drawer">打开档案卡</button>
-          <button type="button" class="ghost-btn" id="bb-locate">定位到唱片架</button>
-          <button type="button" class="ghost-btn" id="bb-again">换一张</button>
+          <button type="button" class="action-btn" id="bb-open-drawer">立即打开档案卡</button>
+          <button type="button" class="ghost-btn" id="bb-again">再挑一张</button>
         </div>
       </div>
     `;
+
     $("#blindbox-modal").hidden = false;
     activateDialog($("#blindbox-dialog"));
 
-    const reveal = () => body.classList.replace("is-sealed", "is-revealed");
-    $("#unseal-stage").addEventListener("click", reveal);
-    setTimeout(reveal, 160);
+    const cards = $$(".crate-card", body);
+    const liveLbl = $("#crate-live-label");
+    const resultEl = $("#crate-result");
+    const winnerCard = cards[cards.length - 1];
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    $("#bb-open-drawer").addEventListener("click", () => {
-      closeBlindbox();
+    const openNow = () => {
+      clearCrateTimers();
+      $("#blindbox-modal").hidden = true;
+      releaseDialog($("#blindbox-dialog"));
       openTrackDrawer(pick.id);
-    });
-    $("#bb-locate").addEventListener("click", () => {
-      closeBlindbox();
-      resetCatalogFilters();
-      const grpArtist = pick.shelf === "编年合辑" ? "群星合辑" : pick.artist;
-      state.catView = "albums";
-      state.expandedAlbumKey = `${grpArtist}|||${pick.album}`;
-      state.highlightAlbumKey = `${grpArtist}|||${pick.album}`;
-      navigate("catalog");
+    };
+
+    $("#bb-open-drawer").addEventListener("click", openNow);
+    winnerCard?.addEventListener("click", () => {
+      if (winnerCard.classList.contains("is-pulled")) openNow();
     });
     $("#bb-again").addEventListener("click", openBlindboxModal);
+
+    const revealWinner = () => {
+      if (seq !== state.crateSeq) return;
+      winnerCard?.classList.add("is-pulled");
+      if (liveLbl) liveLbl.textContent = `${pick.id} · ${pick.fmt} · ${fmtDur(pick.dur)}`;
+      resultEl?.classList.add("is-visible");
+      const autoTimer = setTimeout(() => {
+        if (seq !== state.crateSeq || $("#blindbox-modal").hidden) return;
+        openNow();
+      }, 950);
+      state.crateTimers.push(autoTimer);
+    };
+
+    if (reduced) {
+      cards.slice(0, -1).forEach((c) => c.classList.add("is-flipped"));
+      winnerCard?.classList.remove("is-hidden-back");
+      winnerCard?.style.setProperty("--d", "0");
+      revealWinner();
+      return;
+    }
+
+    // 递增减速间隔：哗啦哗啦快速拨过 → 逐渐慢下停在命中唱片
+    const delays = [80, 85, 95, 110, 130, 160, 200, 255, 330];
+    let elapsed = 90;
+    for (let step = 0; step < deck.length - 1; step += 1) {
+      const tid = setTimeout(() => {
+        if (seq !== state.crateSeq) return;
+        cards[step].classList.add("is-flipped");
+        for (let j = step + 1; j < deck.length; j += 1) {
+          const depth = j - step - 1;
+          cards[j].style.setProperty("--d", String(depth));
+          cards[j].classList.toggle("is-hidden-back", depth > 4);
+        }
+        const cur = deck[step + 1];
+        if (liveLbl && cur) liveLbl.textContent = `${cur.artist} · ${cur.title}`;
+      }, elapsed);
+      state.crateTimers.push(tid);
+      elapsed += delays[step] || 220;
+    }
+    const endTid = setTimeout(revealWinner, elapsed + 160);
+    state.crateTimers.push(endTid);
   }
 
   function closeBlindbox() {
+    clearCrateTimers();
     $("#blindbox-modal").hidden = true;
     releaseDialog($("#blindbox-dialog"));
   }
@@ -2019,7 +2165,7 @@
       parts.push(`<button type="button" class="search-hit" data-sh-route="cabinet"><span>昭和旧物、十六色票与同色系封面墙</span><span class="muted">博物柜</span></button>`);
       parts.push(`<button type="button" class="search-hit" data-sh-route="acoustic"><span>双人叠影呼吸波形与四象限散点</span><span class="muted">实验室</span></button>`);
       parts.push(`<button type="button" class="search-hit" data-sh-route="essays/motifs"><span>卷三《昭和旧物与色相志》（歌名可点击）</span><span class="muted">阅览室</span></button>`);
-      parts.push(`<button type="button" class="search-hit" id="sh-unplayed"><span>揭封今夜盲盒：随机抽一首零播曲目</span><span class="muted">盲盒</span></button>`);
+      parts.push(`<button type="button" class="search-hit" id="sh-unplayed"><span>替我挑一张：从少播宝藏与久违遗珠中物理翻牌抽碟</span><span class="muted">抽碟</span></button>`);
     }
 
     box.innerHTML = parts.length ? parts.join("") : `<div style="padding:20px;text-align:center;color:var(--ink-muted);">未检索到「${esc(rawQ)}」相关藏品</div>`;
@@ -2098,6 +2244,7 @@
     });
 
     $("#search-trigger").addEventListener("click", openSearch);
+    $("#header-pick-btn")?.addEventListener("click", openBlindboxModal);
     $("#search-close").addEventListener("click", closeSearch);
     $("#search-modal").addEventListener("click", (e) => { if (e.target === $("#search-modal")) closeSearch(); });
     $("#search-input").addEventListener("input", (e) => renderSearchResults(e.target.value));

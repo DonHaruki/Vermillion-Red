@@ -3311,6 +3311,246 @@ summary:focus-visible,
   }
 }
 
+/* =====================================================================
+   v4 盲盒抽碟：顶栏「替我挑一张」轻按钮 + 3D 唱片架物理翻牌（GPU 合成）
+   ===================================================================== */
+
+.pick-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  background: var(--card);
+  border: 1px solid rgba(184, 51, 42, 0.38);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  color: var(--vermillion);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.pick-trigger:hover {
+  background: var(--vermillion-soft);
+  border-color: var(--vermillion);
+  color: var(--vermillion-deep);
+}
+
+.crate-body {
+  padding: 20px 22px 22px;
+  gap: 12px;
+}
+
+.crate-stage {
+  position: relative;
+  width: 240px;
+  height: 222px;
+  margin: 4px auto 0;
+  perspective: 920px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 16px;
+}
+
+.crate-stack {
+  position: relative;
+  width: 174px;
+  height: 174px;
+  transform-style: preserve-3d;
+}
+
+.crate-slot {
+  position: relative;
+  z-index: 20;
+  width: 196px;
+  height: 10px;
+  margin-top: -4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #4A4036 0%, #26211C 100%);
+  border: 1px solid #1C1814;
+  box-shadow: 0 8px 18px -6px rgba(24, 20, 16, 0.45);
+}
+
+.crate-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  transform-origin: center bottom;
+  transform: translate3d(0, calc(var(--d, 0) * -9px), calc(var(--d, 0) * -34px)) scale(calc(1 - var(--d, 0) * 0.045));
+  opacity: calc(1 - var(--d, 0) * 0.13);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, box-shadow 260ms ease;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  z-index: calc(20 - var(--d, 0));
+}
+
+.crate-card.is-hidden-back {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.crate-card.is-flipped {
+  transform: translate3d(0, 34px, 96px) rotateX(-78deg) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 280ms cubic-bezier(0.4, 0, 0.2, 1), opacity 220ms ease;
+}
+
+.crate-card.is-winner {
+  cursor: pointer;
+}
+
+.crate-card.is-pulled {
+  transform: translate3d(-14px, -22px, 28px) rotate(-1.6deg) scale(1.04);
+  box-shadow: 0 22px 42px -14px rgba(18, 16, 14, 0.45);
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 420ms ease;
+}
+
+.crate-cover {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--paper-deep);
+  box-shadow: 0 6px 18px -10px rgba(24, 20, 16, 0.45);
+}
+
+.crate-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.crate-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, transparent 42%, rgba(0, 0, 0, 0.12) 100%);
+  pointer-events: none;
+}
+
+.crate-card-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  padding: 5px 7px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #FAF6EE;
+  background: linear-gradient(180deg, transparent 0%, rgba(16, 14, 12, 0.82) 48%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.crate-vinyl {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 1;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, #B8332A 0%, #B8332A 17%, #1A1816 18%, #1A1816 20%, transparent 21%),
+    repeating-radial-gradient(circle at center, #181614 0px, #181614 2px, #23201D 3px, #181614 4px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  transform: translateX(0) rotate(0deg);
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1) 80ms;
+  pointer-events: none;
+}
+
+.crate-card.is-pulled .crate-vinyl {
+  transform: translateX(48px) rotate(32deg);
+}
+
+.crate-status {
+  min-height: 22px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.crate-result {
+  width: 100%;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 320ms ease, transform 320ms ease;
+  pointer-events: none;
+}
+
+.crate-result.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.crate-reason {
+  display: inline-block;
+  padding: 2px 10px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  border: 1px solid rgba(184, 51, 42, 0.4);
+  background: var(--vermillion-soft);
+  color: var(--vermillion-deep);
+  border-radius: 999px;
+}
+
+.crate-auto-hint {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin: 4px 0 12px;
+}
+
+[data-theme="night"] .pick-trigger {
+  background: rgba(24, 29, 38, 0.85);
+  border-color: rgba(223, 86, 75, 0.48);
+  color: #F08B81;
+}
+
+[data-theme="night"] .pick-trigger:hover {
+  background: rgba(223, 86, 75, 0.16);
+  color: #FAF2E6;
+}
+
+[data-theme="night"] .crate-slot {
+  background: linear-gradient(180deg, #323946 0%, #141820 100%);
+  border-color: rgba(216, 174, 102, 0.25);
+}
+
+[data-theme="night"] .crate-reason {
+  border-color: rgba(216, 174, 102, 0.42);
+  background: rgba(216, 174, 102, 0.12);
+  color: #E7CE9B;
+}
+
+@media (max-width: 620px) {
+  .pick-trigger .pick-label {
+    display: none;
+  }
+  .pick-trigger {
+    padding: 5px 8px;
+  }
+  .crate-card.is-pulled {
+    transform: translate3d(-8px, -18px, 24px) rotate(-1.2deg) scale(1.02);
+  }
+  .crate-card.is-pulled .crate-vinyl {
+    transform: translateX(34px) rotate(28deg);
+  }
+}
+
 /* 尊重减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
