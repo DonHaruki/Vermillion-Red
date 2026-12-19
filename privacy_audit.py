@@ -196,6 +196,40 @@ def main() -> int:
             if sz < 10_000 or sz > 600_000:
                 errors.append(f"[BACKDROP] Unexpected size for {bname}: {sz} bytes")
 
+    # 9. 校验 BGM 曲单 JSON 与「本地零音频残留」
+    bgm_json_path = DATA_DIR / "bgm.json"
+    if bgm_json_path.exists():
+        try:
+            bgm_data = json.loads(bgm_json_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            errors.append(f"[JSON] Failed to parse bgm.json: {exc}")
+            bgm_data = None
+        if bgm_data is not None:
+            bgm_tracks = bgm_data.get("tracks", [])
+            if not isinstance(bgm_tracks, list) or not bgm_tracks:
+                errors.append("[BGM] bgm.json tracks must be a non-empty list")
+            valid_ids = {t["id"] for t in parsed["catalog.json"].get("tracks", [])} if "catalog.json" in parsed else set()
+            for tr in bgm_tracks:
+                for req_key in ("id", "title", "artist", "src", "cover"):
+                    if not tr.get(req_key):
+                        errors.append(f"[BGM] Track missing required field '{req_key}': {tr.get('id')}")
+                src_val = str(tr.get("src", ""))
+                if not src_val.startswith("assets/bgm/") or ".." in src_val or not src_val.endswith(".m4a"):
+                    errors.append(f"[BGM] Invalid relative src path: {src_val}")
+                cov_val = str(tr.get("cover", ""))
+                if cov_val and not (DOCS_DIR / cov_val).exists():
+                    errors.append(f"[BGM] Missing cover referenced by bgm.json: {cov_val}")
+                if valid_ids and tr.get("id") and tr["id"] not in valid_ids:
+                    errors.append(f"[BGM] Unknown catalog track ID in bgm.json: {tr['id']}")
+
+    local_bgm_files = [
+        p for p in DOCS_DIR.rglob("*")
+        if p.is_file() and p.suffix.lower() in {".m4a", ".mp3", ".aac", ".flac", ".ape", ".wav", ".ogg"}
+    ]
+    if local_bgm_files:
+        names = ", ".join(str(p.relative_to(DOCS_DIR)) for p in local_bgm_files[:5])
+        errors.append(f"[BGM_LOCAL] Audio files must NOT be stored locally in docs/: {names}")
+
     if errors:
         print(f"AUDIT FAILED ({len(errors)} issues):")
         for e in errors:

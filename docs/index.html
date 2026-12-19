@@ -141,6 +141,69 @@
     </div>
   </div>
 
+  <!-- 全局：馆藏背景音乐悬浮黑胶唱机（远程同源懒加载，默认静默待机） -->
+  <aside class="bgm-dock" id="bgm-dock" aria-label="馆藏背景音乐播放器" hidden>
+    <div class="bgm-panel" id="bgm-panel" hidden>
+      <div class="bgm-panel-head">
+        <span class="mono bgm-eyebrow">AMBIENT DECK · 馆藏伴听</span>
+        <span class="mono bgm-spec-badge" id="bgm-spec-badge">AAC 192K</span>
+        <button type="button" class="bgm-icon-btn" id="bgm-collapse-btn" aria-label="收起播放器" title="收起 (Esc)">_</button>
+      </div>
+
+      <div class="bgm-now">
+        <div class="bgm-disc bgm-disc-lg" id="bgm-panel-disc" aria-hidden="true">
+          <img id="bgm-panel-cover" src="" alt="" decoding="async" />
+          <span class="bgm-disc-hole"></span>
+        </div>
+        <div class="bgm-now-meta">
+          <button type="button" class="bgm-title-btn" id="bgm-open-card" title="打开藏品档案卡">
+            <span class="jp" id="bgm-panel-title">—</span>
+          </button>
+          <div class="bgm-sub" id="bgm-panel-meta">—</div>
+          <div class="bgm-note" id="bgm-panel-note"></div>
+        </div>
+      </div>
+
+      <div class="bgm-progress-row">
+        <span class="mono bgm-time" id="bgm-time-cur">00:00</span>
+        <div class="bgm-seek" id="bgm-seek-bar" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="bgm-seek-track">
+            <div class="bgm-seek-fill" id="bgm-seek-fill"></div>
+          </div>
+          <span class="bgm-seek-thumb" id="bgm-seek-thumb" aria-hidden="true"></span>
+        </div>
+        <span class="mono bgm-time" id="bgm-time-dur">00:00</span>
+      </div>
+
+      <div class="bgm-controls">
+        <button type="button" class="bgm-ctrl-btn" id="bgm-mode-btn" aria-label="切换循环模式" title="顺序循环">↻</button>
+        <button type="button" class="bgm-ctrl-btn" id="bgm-prev-btn" aria-label="上一首" title="上一首">‹‹</button>
+        <button type="button" class="bgm-play-main" id="bgm-play-btn" aria-label="播放背景音乐" title="播放 / 暂停">▶</button>
+        <button type="button" class="bgm-ctrl-btn" id="bgm-next-btn" aria-label="下一首" title="下一首">››</button>
+        <div class="bgm-vol-wrap">
+          <button type="button" class="bgm-ctrl-btn bgm-mute-btn" id="bgm-mute-btn" aria-label="静音切换" title="静音">♪</button>
+          <input type="range" class="bgm-vol" id="bgm-vol-range" min="0" max="100" value="55" aria-label="音量" />
+        </div>
+      </div>
+
+      <div class="bgm-list" id="bgm-list" role="listbox" aria-label="伴听曲目单"></div>
+    </div>
+
+    <div class="bgm-pill" id="bgm-pill">
+      <button type="button" class="bgm-pill-main" id="bgm-expand-btn" aria-expanded="false" aria-controls="bgm-panel" title="展开伴听唱机">
+        <span class="bgm-disc bgm-disc-sm" id="bgm-pill-disc" aria-hidden="true">
+          <img id="bgm-pill-cover" src="" alt="" decoding="async" />
+          <span class="bgm-disc-hole"></span>
+        </span>
+        <span class="bgm-pill-text">
+          <span class="bgm-pill-title jp" id="bgm-pill-title">—</span>
+          <span class="bgm-pill-sub mono" id="bgm-pill-sub">待机 · 点击聆听</span>
+        </span>
+      </button>
+      <button type="button" class="bgm-pill-play" id="bgm-pill-play" aria-label="播放背景音乐" title="播放 / 暂停">▶</button>
+    </div>
+  </aside>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <div class="chart-tooltip" id="chart-tooltip" hidden></div>
 

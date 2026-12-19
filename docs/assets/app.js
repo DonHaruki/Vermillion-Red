@@ -85,6 +85,20 @@
     audio: null,
     audioPlaying: false,
     audioTrackId: null,
+    // remote ambient BGM vinyl deck (preload="none" lazy load)
+    bgm: {
+      tracks: [],
+      spec: "AAC 192K",
+      idx: 0,
+      playing: false,
+      expanded: false,
+      mode: "list", // list | one | shuffle
+      volume: 0.55,
+      muted: false,
+      audio: null,
+      loadedIdx: -1,
+      pausedByPreview: false,
+    },
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -1548,6 +1562,10 @@
     }
     state.audioPlaying = false;
     state.audioTrackId = null;
+    if (state.bgm.pausedByPreview) {
+      state.bgm.pausedByPreview = false;
+      resumeBgmIfReady();
+    }
   }
 
   async function fetchItunesPreview(artist, title) {
@@ -1724,19 +1742,25 @@
         const rem = Math.max(0, Math.ceil(audio.duration - audio.currentTime));
         tm.textContent = `0:${String(rem).padStart(2, "0")}`;
       });
-      audio.addEventListener("ended", () => { tog.textContent = "▶"; fill.style.width = "0"; tm.textContent = "0:30"; state.audioPlaying = false; });
+      audio.addEventListener("ended", () => {
+        tog.textContent = "▶"; fill.style.width = "0"; tm.textContent = "0:30"; state.audioPlaying = false;
+        if (state.bgm.pausedByPreview) { state.bgm.pausedByPreview = false; resumeBgmIfReady(); }
+      });
       tog.addEventListener("click", async () => {
         if (audio.paused) {
+          pauseBgmForPreview();
           try { await audio.play(); tog.textContent = "❚❚"; state.audioPlaying = true; }
           catch { showToast("浏览器阻止了播放，请再点一次"); }
         } else {
           audio.pause(); tog.textContent = "▶"; state.audioPlaying = false;
+          if (state.bgm.pausedByPreview) { state.bgm.pausedByPreview = false; resumeBgmIfReady(); }
         }
       });
       $("#pv-track").addEventListener("click", (ev) => {
         const rect = ev.currentTarget.getBoundingClientRect();
         if (audio.duration) audio.currentTime = ((ev.clientX - rect.left) / rect.width) * audio.duration;
       });
+      pauseBgmForPreview();
       try { await audio.play(); tog.textContent = "❚❚"; state.audioPlaying = true; } catch {}
     });
 
@@ -2111,6 +2135,7 @@
         else if (!$("#blindbox-modal").hidden) closeBlindbox();
         else if (!$("#search-modal").hidden) closeSearch();
         else if (!$("#specimen-drawer").hidden) closeDrawer();
+        else if (state.bgm.expanded) setBgmExpanded(false);
       }
       if (!$("#plate-lightbox").hidden) {
         if (e.key === "ArrowLeft") $("#lightbox-prev").click();
@@ -2137,6 +2162,334 @@
     }, { passive: true });
   }
 
+  /* ==================== 馆藏悬浮黑胶唱机（远程懒加载 · 零重排） ==================== */
+  const BGM_MODE_META = {
+    list: { icon: "↻", title: "顺序循环" },
+    one: { icon: "①", title: "单曲循环" },
+    shuffle: { icon: "⇄", title: "随机漫游" },
+  };
+
+  function getBgmAudio() {
+    if (state.bgm.audio) return state.bgm.audio;
+    const audio = new Audio();
+    audio.preload = "none";
+    audio.volume = state.bgm.muted ? 0 : state.bgm.volume;
+    audio.addEventListener("timeupdate", () => updateBgmProgress());
+    audio.addEventListener("loadedmetadata", () => updateBgmProgress());
+    audio.addEventListener("waiting", () => {
+      const sub = $("#bgm-pill-sub");
+      if (sub && state.bgm.playing) sub.textContent = "缓冲中…";
+    });
+    audio.addEventListener("playing", () => {
+      state.bgm.playing = true;
+      paintBgmState();
+    });
+    audio.addEventListener("pause", () => {
+      if (!audio.ended) {
+        state.bgm.playing = false;
+        paintBgmState();
+      }
+    });
+    audio.addEventListener("ended", () => {
+      if (state.bgm.mode === "one") {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+        return;
+      }
+      playBgmStep(1, true);
+    });
+    audio.addEventListener("error", () => {
+      state.bgm.playing = false;
+      paintBgmState();
+      showToast("音频资源未就绪，请在线上站点收听");
+    });
+    state.bgm.audio = audio;
+    return audio;
+  }
+
+  function pauseBgmForPreview() {
+    if (state.bgm.playing && state.bgm.audio) {
+      state.bgm.pausedByPreview = true;
+      try { state.bgm.audio.pause(); } catch {}
+    }
+  }
+
+  function resumeBgmIfReady() {
+    if (state.bgm.audio && state.bgm.loadedIdx === state.bgm.idx && state.bgm.tracks.length) {
+      state.bgm.audio.play().then(() => {
+        state.bgm.playing = true;
+        paintBgmState();
+      }).catch(() => {});
+    }
+  }
+
+  function syncBgmMediaSession(tr) {
+    if (!("mediaSession" in navigator) || !tr) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: tr.title,
+        artist: tr.artist,
+        album: tr.album || "Vermillion-Red",
+        artwork: tr.cover ? [{ src: tr.cover, sizes: "512x512", type: "image/webp" }] : [],
+      });
+      navigator.mediaSession.setActionHandler("play", () => toggleBgmPlay());
+      navigator.mediaSession.setActionHandler("pause", () => toggleBgmPlay());
+      navigator.mediaSession.setActionHandler("previoustrack", () => playBgmStep(-1, true));
+      navigator.mediaSession.setActionHandler("nexttrack", () => playBgmStep(1, true));
+    } catch {}
+  }
+
+  function loadBgmTrack(idx, autoPlay = false) {
+    const tracks = state.bgm.tracks;
+    if (!tracks.length) return;
+    const norm = (idx + tracks.length) % tracks.length;
+    state.bgm.idx = norm;
+    try { localStorage.setItem("vr_bgm_idx", String(norm)); } catch {}
+    const tr = tracks[norm];
+
+    paintBgmTrack(tr);
+    updateBgmProgress(0, tr.dur || 0);
+
+    if (autoPlay) {
+      if (state.audioPlaying) {
+        state.bgm.pausedByPreview = false;
+        stopPreviewAudio();
+      }
+      const audio = getBgmAudio();
+      if (state.bgm.loadedIdx !== norm) {
+        audio.src = tr.src;
+        state.bgm.loadedIdx = norm;
+      }
+      syncBgmMediaSession(tr);
+      audio.play().then(() => {
+        state.bgm.playing = true;
+        paintBgmState();
+      }).catch(() => {
+        state.bgm.playing = false;
+        paintBgmState();
+        showToast("浏览器阻止了自动播放，请点击播放按钮");
+      });
+    } else {
+      paintBgmState();
+    }
+  }
+
+  function toggleBgmPlay() {
+    if (!state.bgm.tracks.length) return;
+    if (state.bgm.playing && state.bgm.audio) {
+      state.bgm.pausedByPreview = false;
+      state.bgm.audio.pause();
+      state.bgm.playing = false;
+      paintBgmState();
+      return;
+    }
+    state.bgm.pausedByPreview = false;
+    loadBgmTrack(state.bgm.idx, true);
+  }
+
+  function playBgmStep(dir, autoPlay = true) {
+    const n = state.bgm.tracks.length;
+    if (!n) return;
+    let next = state.bgm.idx + dir;
+    if (state.bgm.mode === "shuffle" && n > 1) {
+      let cand = state.bgm.idx;
+      while (cand === state.bgm.idx) cand = Math.floor(Math.random() * n);
+      next = cand;
+    }
+    loadBgmTrack(next, autoPlay);
+  }
+
+  function setBgmExpanded(expanded) {
+    state.bgm.expanded = Boolean(expanded);
+    const panel = $("#bgm-panel");
+    const btn = $("#bgm-expand-btn");
+    if (panel) panel.hidden = !state.bgm.expanded;
+    if (btn) btn.setAttribute("aria-expanded", String(state.bgm.expanded));
+  }
+
+  function paintBgmTrack(tr) {
+    if (!tr) return;
+    const cov = tr.cover || "";
+    const pTitle = $("#bgm-panel-title");
+    const pMeta = $("#bgm-panel-meta");
+    const pNote = $("#bgm-panel-note");
+    const pCov = $("#bgm-panel-cover");
+    const pillTitle = $("#bgm-pill-title");
+    const pillCov = $("#bgm-pill-cover");
+    if (pTitle) pTitle.textContent = tr.title;
+    if (pMeta) pMeta.textContent = `${tr.artist} · ${tr.album || ""}${tr.year ? ` (${tr.year})` : ""}`;
+    if (pNote) pNote.textContent = tr.note || "";
+    if (pCov && cov) { pCov.src = cov; pCov.alt = `${tr.artist} - ${tr.title}`; }
+    if (pillTitle) pillTitle.textContent = tr.title;
+    if (pillCov && cov) { pillCov.src = cov; pillCov.alt = ""; }
+    $$(".bgm-row", $("#bgm-list")).forEach((row, i) => {
+      const cur = i === state.bgm.idx;
+      row.classList.toggle("is-current", cur);
+      row.setAttribute("aria-selected", String(cur));
+    });
+  }
+
+  function paintBgmState() {
+    const dock = $("#bgm-dock");
+    if (!dock) return;
+    const playing = state.bgm.playing;
+    dock.classList.toggle("is-playing", playing);
+    const sym = playing ? "❚❚" : "▶";
+    const lbl = playing ? "暂停背景音乐" : "播放背景音乐";
+    const btnMain = $("#bgm-play-btn");
+    const btnPill = $("#bgm-pill-play");
+    if (btnMain) { btnMain.textContent = sym; btnMain.setAttribute("aria-label", lbl); }
+    if (btnPill) { btnPill.textContent = sym; btnPill.setAttribute("aria-label", lbl); }
+    const sub = $("#bgm-pill-sub");
+    const tr = state.bgm.tracks[state.bgm.idx];
+    if (sub && tr) {
+      if (playing && state.bgm.audio && Number.isFinite(state.bgm.audio.duration)) {
+        sub.textContent = `${tr.artist} · ${fmtDur(state.bgm.audio.currentTime)} / ${fmtDur(state.bgm.audio.duration)}`;
+      } else if (playing) {
+        sub.textContent = `${tr.artist} · 播放中`;
+      } else {
+        sub.textContent = `${tr.artist} · 点击聆听`;
+      }
+    }
+    const modeBtn = $("#bgm-mode-btn");
+    const mm = BGM_MODE_META[state.bgm.mode] || BGM_MODE_META.list;
+    if (modeBtn) { modeBtn.textContent = mm.icon; modeBtn.title = mm.title; modeBtn.classList.toggle("is-active", state.bgm.mode !== "list"); }
+    const muteBtn = $("#bgm-mute-btn");
+    if (muteBtn) { muteBtn.textContent = state.bgm.muted || state.bgm.volume === 0 ? "✕" : "♪"; muteBtn.classList.toggle("is-active", state.bgm.muted); }
+  }
+
+  function updateBgmProgress(forceCur, forceDur) {
+    const audio = state.bgm.audio;
+    const tr = state.bgm.tracks[state.bgm.idx];
+    const dur = forceDur !== undefined ? forceDur : (audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (tr?.dur || 0));
+    const cur = forceCur !== undefined ? forceCur : (audio ? audio.currentTime : 0);
+    const ratio = dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0;
+    const fill = $("#bgm-seek-fill");
+    const thumb = $("#bgm-seek-thumb");
+    const bar = $("#bgm-seek-bar");
+    if (fill) fill.style.setProperty("--p", ratio.toFixed(4));
+    if (thumb) thumb.style.left = `${(ratio * 100).toFixed(2)}%`;
+    if (bar) bar.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+    const tCur = $("#bgm-time-cur");
+    const tDur = $("#bgm-time-dur");
+    if (tCur) tCur.textContent = fmtDur(cur);
+    if (tDur) tDur.textContent = fmtDur(dur);
+    if (state.bgm.playing && tr) {
+      const sub = $("#bgm-pill-sub");
+      if (sub) sub.textContent = `${tr.artist} · ${fmtDur(cur)} / ${fmtDur(dur)}`;
+    }
+  }
+
+  function renderBgmList() {
+    const list = $("#bgm-list");
+    if (!list) return;
+    list.innerHTML = state.bgm.tracks.map((tr, i) => `
+      <button type="button" class="bgm-row ${i === state.bgm.idx ? "is-current" : ""}" role="option" aria-selected="${i === state.bgm.idx}" data-bgm-idx="${i}">
+        <span class="mono bgm-row-idx">${String(i + 1).padStart(2, "0")}</span>
+        <span class="bgm-row-title jp">${esc(tr.title)} <span class="muted" style="font-size:11px;">· ${esc(tr.artist)}</span></span>
+        <span class="mono bgm-row-dur">${fmtDur(tr.dur)}</span>
+      </button>
+    `).join("");
+    $$("[data-bgm-idx]", list).forEach((btn) => {
+      btn.addEventListener("click", () => loadBgmTrack(Number(btn.dataset.bgmIdx), true));
+    });
+  }
+
+  async function initBgmPlayer() {
+    const dock = $("#bgm-dock");
+    if (!dock) return;
+    let data;
+    try {
+      const resp = await fetch("data/bgm.json", { cache: "no-cache" });
+      if (!resp.ok) return;
+      data = await resp.json();
+    } catch {
+      return;
+    }
+    const tracks = Array.isArray(data?.tracks) ? data.tracks : [];
+    if (!tracks.length) return;
+
+    state.bgm.tracks = tracks;
+    if (data.format) {
+      const badge = $("#bgm-spec-badge");
+      if (badge) badge.textContent = data.format.split("·")[0].trim();
+    }
+    try {
+      const savedIdx = parseInt(localStorage.getItem("vr_bgm_idx") || "0", 10);
+      if (Number.isFinite(savedIdx) && savedIdx >= 0 && savedIdx < tracks.length) state.bgm.idx = savedIdx;
+      const savedVol = parseFloat(localStorage.getItem("vr_bgm_vol") || "");
+      if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) state.bgm.volume = savedVol;
+      const savedMode = localStorage.getItem("vr_bgm_mode");
+      if (savedMode && BGM_MODE_META[savedMode]) state.bgm.mode = savedMode;
+    } catch {}
+
+    const volEl = $("#bgm-vol-range");
+    if (volEl) volEl.value = String(Math.round(state.bgm.volume * 100));
+
+    renderBgmList();
+    paintBgmTrack(tracks[state.bgm.idx]);
+    updateBgmProgress(0, tracks[state.bgm.idx].dur || 0);
+    paintBgmState();
+    dock.hidden = false;
+
+    $("#bgm-expand-btn")?.addEventListener("click", () => setBgmExpanded(!state.bgm.expanded));
+    $("#bgm-collapse-btn")?.addEventListener("click", () => setBgmExpanded(false));
+    $("#bgm-pill-play")?.addEventListener("click", (e) => { e.stopPropagation(); toggleBgmPlay(); });
+    $("#bgm-play-btn")?.addEventListener("click", toggleBgmPlay);
+    $("#bgm-prev-btn")?.addEventListener("click", () => playBgmStep(-1, state.bgm.playing));
+    $("#bgm-next-btn")?.addEventListener("click", () => playBgmStep(1, state.bgm.playing));
+    $("#bgm-mode-btn")?.addEventListener("click", () => {
+      const order = ["list", "one", "shuffle"];
+      const next = order[(order.indexOf(state.bgm.mode) + 1) % order.length];
+      state.bgm.mode = next;
+      try { localStorage.setItem("vr_bgm_mode", next); } catch {}
+      paintBgmState();
+      showToast(`伴听模式：${BGM_MODE_META[next].title}`);
+    });
+    $("#bgm-mute-btn")?.addEventListener("click", () => {
+      state.bgm.muted = !state.bgm.muted;
+      if (state.bgm.audio) state.bgm.audio.volume = state.bgm.muted ? 0 : state.bgm.volume;
+      paintBgmState();
+    });
+    volEl?.addEventListener("input", (e) => {
+      const v = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+      state.bgm.volume = v;
+      state.bgm.muted = v === 0;
+      if (state.bgm.audio) state.bgm.audio.volume = v;
+      try { localStorage.setItem("vr_bgm_vol", v.toFixed(2)); } catch {}
+      paintBgmState();
+    });
+    $("#bgm-open-card")?.addEventListener("click", () => {
+      const tr = state.bgm.tracks[state.bgm.idx];
+      if (tr && tr.id && state.trackById.has(tr.id)) openTrackDrawer(tr.id);
+    });
+
+    const seekBar = $("#bgm-seek-bar");
+    const seekByEvent = (ev) => {
+      const tr = state.bgm.tracks[state.bgm.idx];
+      const rect = seekBar.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const dur = state.bgm.audio && Number.isFinite(state.bgm.audio.duration) ? state.bgm.audio.duration : (tr?.dur || 0);
+      if (state.bgm.audio && state.bgm.loadedIdx === state.bgm.idx && dur > 0) {
+        state.bgm.audio.currentTime = ratio * dur;
+      }
+      updateBgmProgress(ratio * dur, dur);
+    };
+    let seeking = false;
+    seekBar?.addEventListener("pointerdown", (ev) => {
+      seeking = true;
+      seekBar.setPointerCapture?.(ev.pointerId);
+      seekByEvent(ev);
+    });
+    seekBar?.addEventListener("pointermove", (ev) => { if (seeking) seekByEvent(ev); });
+    seekBar?.addEventListener("pointerup", () => { seeking = false; });
+    seekBar?.addEventListener("keydown", (ev) => {
+      if (!state.bgm.audio || state.bgm.loadedIdx !== state.bgm.idx) return;
+      if (ev.key === "ArrowLeft") { state.bgm.audio.currentTime = Math.max(0, state.bgm.audio.currentTime - 5); }
+      if (ev.key === "ArrowRight") { state.bgm.audio.currentTime = Math.min(state.bgm.audio.duration || 0, state.bgm.audio.currentTime + 5); }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     let savedTheme = "day";
     try { savedTheme = localStorage.getItem("vr_theme") || "day"; } catch {}
@@ -2146,5 +2499,6 @@
     navigate(parsed.route, parsed.sub, { params: parsed.params, skipHash: Boolean(parsed.openTrackId || parsed.params) }).then(() => {
       if (parsed.openTrackId) openTrackDrawer(parsed.openTrackId);
     });
+    initBgmPlayer();
   });
 })();

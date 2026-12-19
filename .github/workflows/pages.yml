@@ -1,0 +1,65 @@
+name: Deploy Vermillion-Red Pages
+
+on:
+  push:
+    branches:
+      - main
+      - bgm-assets
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main site docs
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site_main
+          fetch-depth: 1
+
+      - name: Checkout remote BGM audio assets
+        uses: actions/checkout@v4
+        with:
+          ref: bgm-assets
+          path: site_bgm
+          fetch-depth: 1
+
+      - name: Merge static site and BGM assets
+        run: |
+          mkdir -p _site/assets/bgm
+          cp -a site_main/docs/. _site/
+          cp -a site_bgm/bgm/. _site/assets/bgm/
+          test -f _site/index.html
+          test -f _site/robots.txt
+          COUNT=$(find _site/assets/bgm -maxdepth 1 -name '*.m4a' | wc -l)
+          echo "Merged BGM tracks: $COUNT"
+          test "$COUNT" -ge 6
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

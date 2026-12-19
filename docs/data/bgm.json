@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "format": "AAC 192 kbps · -16 LUFS",
+  "tracks": [
+    {
+      "id": "VR-0889",
+      "title": "南回帰線",
+      "artist": "菊池桃子",
+      "album": "TROPIC of CAPRICORN",
+      "year": 1985,
+      "dur": 331.6,
+      "cover": "assets/covers/90f4753ec9.webp",
+      "src": "assets/bgm/01-minami-kaikisen.m4a",
+      "note": "全库聆听时长第一 · 90 播"
+    },
+    {
+      "id": "VR-0081",
+      "title": "You're My Only Shinin' Star",
+      "artist": "中山美穂",
+      "album": "COLLECTION II",
+      "year": 1990,
+      "dur": 279.6,
+      "cover": "assets/covers/d48f77de3d.webp",
+      "src": "assets/bgm/02-shinin-star.m4a",
+      "note": "角松敏生名作 · 单曲版"
+    },
+    {
+      "id": "VR-0205",
+      "title": "駅",
+      "artist": "中森明菜",
+      "album": "CRIMSON",
+      "year": 1986,
+      "dur": 300.7,
+      "cover": "assets/covers/b1283a3f22.webp",
+      "src": "assets/bgm/03-eki.m4a",
+      "note": "馆藏缘起首曲 · CRIMSON"
+    },
+    {
+      "id": "VR-0890",
+      "title": "卒業 -GRADUATION-",
+      "artist": "菊池桃子",
+      "album": "TROPIC of CAPRICORN",
+      "year": 1985,
+      "dur": 237.2,
+      "cover": "assets/covers/90f4753ec9.webp",
+      "src": "assets/bgm/04-graduation.m4a",
+      "note": "双端高频合流 · 66 播"
+    },
+    {
+      "id": "VR-0629",
+      "title": "赤いスイートピー",
+      "artist": "松田聖子",
+      "album": "Best of Best 27 Disc1",
+      "year": 2004,
+      "dur": 217.6,
+      "cover": "assets/covers/cb35b3117e.webp",
+      "src": "assets/bgm/05-akai-sweet-pea.m4a",
+      "note": "松田聖子代表作 · 57 播"
+    },
+    {
+      "id": "VR-0818",
+      "title": "STAR",
+      "artist": "浅香唯",
+      "album": "「スケバン刑事」ラスト・メモリアル",
+      "year": 2006,
+      "dur": 208.4,
+      "cover": "assets/covers/024f3f64b6.webp",
+      "src": "assets/bgm/06-star.m4a",
+      "note": "浅香唯榜首单曲 · 61 播"
+    }
+  ]
+}

@@ -2684,6 +2684,492 @@ summary:focus-visible,
   }
 }
 
+/* =====================================================================
+   v4 伴听唱机：右下角悬浮黑胶胶囊 / 展开面板（GPU 合成动效 · 零重排）
+   ===================================================================== */
+
+@keyframes bgmSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.bgm-dock {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.bgm-dock > * {
+  pointer-events: auto;
+}
+
+.bgm-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 10px 28px -14px rgba(31, 29, 26, 0.36);
+  max-width: min(296px, calc(100vw - 28px));
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.bgm-pill:hover {
+  border-color: var(--vermillion);
+  box-shadow: 0 14px 32px -14px rgba(184, 51, 42, 0.28);
+}
+
+.bgm-pill-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 0 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+}
+
+.bgm-pill-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.bgm-pill-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 158px;
+}
+
+.bgm-pill-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bgm-pill-play {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--vermillion);
+  background: var(--vermillion);
+  color: #FCFBF8;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.bgm-pill-play:hover {
+  background: var(--vermillion-deep);
+  transform: scale(1.05);
+}
+
+/* 黑胶唱片封面（仅 transform 合成动画） */
+.bgm-disc {
+  position: relative;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #1C1A18;
+  border: 2px solid #2A2521;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  animation: bgmSpin 18s linear infinite;
+  animation-play-state: paused;
+  will-change: transform;
+}
+
+.bgm-dock.is-playing .bgm-disc {
+  animation-play-state: running;
+}
+
+.bgm-disc img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bgm-disc-sm {
+  width: 36px;
+  height: 36px;
+}
+
+.bgm-disc-lg {
+  width: 62px;
+  height: 62px;
+  border-width: 3px;
+}
+
+.bgm-disc-hole {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1.5px solid #2A2521;
+  pointer-events: none;
+}
+
+.bgm-disc-lg .bgm-disc-hole {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+}
+
+/* 展开态面板 */
+.bgm-panel {
+  width: min(336px, calc(100vw - 24px));
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 22px 54px -22px rgba(31, 29, 26, 0.42);
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bgm-panel[hidden] {
+  display: none;
+}
+
+.bgm-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.bgm-eyebrow {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  margin-right: auto;
+}
+
+.bgm-spec-badge {
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--vermillion);
+  background: var(--vermillion-soft);
+}
+
+.bgm-icon-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-soft);
+  background: transparent;
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.bgm-icon-btn:hover {
+  border-color: var(--vermillion);
+  color: var(--vermillion);
+}
+
+.bgm-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bgm-now-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.bgm-title-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
+  display: block;
+}
+
+.bgm-title-btn span {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px dashed transparent;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.bgm-title-btn:hover span {
+  color: var(--vermillion);
+  border-bottom-color: var(--vermillion);
+}
+
+.bgm-sub {
+  font-size: 12px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bgm-note {
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 进度轨（transform: scaleX 零重排） */
+.bgm-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bgm-time {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  min-width: 34px;
+  text-align: center;
+}
+
+.bgm-seek {
+  position: relative;
+  flex: 1;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.bgm-seek-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  background: var(--line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.bgm-seek-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--vermillion);
+  transform-origin: left center;
+  transform: scaleX(var(--p, 0));
+  will-change: transform;
+}
+
+.bgm-seek-thumb {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: var(--vermillion);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.bgm-seek:hover .bgm-seek-thumb,
+.bgm-seek:focus-visible .bgm-seek-thumb {
+  opacity: 1;
+}
+
+.bgm-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bgm-ctrl-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.bgm-ctrl-btn:hover {
+  background: var(--vermillion-soft);
+  color: var(--vermillion);
+}
+
+.bgm-ctrl-btn.is-active {
+  color: var(--vermillion);
+  border-color: var(--line);
+}
+
+.bgm-play-main {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--vermillion);
+  background: var(--vermillion);
+  color: #FCFBF8;
+  font-size: 12px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.bgm-play-main:hover {
+  background: var(--vermillion-deep);
+  transform: scale(1.04);
+}
+
+.bgm-vol-wrap {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bgm-vol {
+  width: 68px;
+  height: 4px;
+  accent-color: var(--vermillion);
+  cursor: pointer;
+}
+
+.bgm-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 6px;
+  max-height: 186px;
+  overflow-y: auto;
+}
+
+.bgm-row {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.bgm-row:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.bgm-row.is-current {
+  background: var(--vermillion-soft);
+  color: var(--vermillion-deep);
+  font-weight: 600;
+}
+
+.bgm-row-idx {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.bgm-row.is-current .bgm-row-idx {
+  color: var(--vermillion);
+}
+
+.bgm-row-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bgm-row-dur {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+[data-theme="night"] .bgm-pill,
+[data-theme="night"] .bgm-panel {
+  background: #181D26;
+  border-color: rgba(233, 227, 215, 0.16);
+  box-shadow: 0 18px 46px -18px rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="night"] .bgm-disc-hole {
+  background: #181D26;
+  border-color: #3A4252;
+}
+
+[data-theme="night"] .bgm-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="night"] .bgm-row.is-current {
+  background: rgba(223, 86, 75, 0.16);
+  color: #F2B5AD;
+}
+
+@media (max-width: 620px) {
+  .bgm-dock {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .bgm-pill-title {
+    max-width: 132px;
+  }
+  .bgm-vol {
+    width: 52px;
+  }
+}
+
 /* 尊重减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -2700,6 +3186,7 @@ summary:focus-visible,
   .site-header,
   .site-footer,
   .reading-progress,
+  .bgm-dock,
   .essay-tabs,
   .essay-toc,
   .drawer-backdrop,
