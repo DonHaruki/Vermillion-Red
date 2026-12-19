@@ -1482,7 +1482,13 @@ def main():
         key=lambda r: -(r["dur"] * r["plays"]),
     )[:12]
 
-    first_ever = min((r for r in played_tracks if r["first_dt"]), key=lambda r: r["first_dt"])
+    raw_first = min((r for r in played_tracks if r["first_dt"]), key=lambda r: r["first_dt"])
+    same_song = [
+        r for r in played_tracks
+        if r["artist"] == raw_first["artist"] and r["title"] == raw_first["title"]
+    ]
+    # 若初播命中仅听过极少次的精选辑版本，自动归并至同曲最高播的主专辑版本（如中森明菜《駅》-> CRIMSON）
+    first_ever = max(same_song, key=lambda r: (r["plays"], r.get("sr", 0))) if same_song else raw_first
     latest_ever = max((r for r in played_tracks if r["last_dt"]), key=lambda r: r["last_dt"])
 
     def brief_track(r: dict[str, Any]) -> dict[str, Any]:
