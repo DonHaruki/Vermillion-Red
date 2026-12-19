@@ -3171,8 +3171,16 @@ summary:focus-visible,
 }
 
 /* =====================================================================
-   v4 序厅艺术字主标题：昭和黑胶烫金封套（ZCOOL XiaoWei + 英文斜体水印）
+   v4 序厅艺术字主标题：云峰静龙行书（自托管 4 字 woff2 子集）+ 英文斜体水印
    ===================================================================== */
+
+@font-face {
+  font-family: "VR Hero Calli";
+  src: url("fonts/hero-title.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
 .hero-sleeve {
   position: relative;
@@ -3207,11 +3215,11 @@ summary:focus-visible,
 
 .hero-art-main {
   display: block;
-  font-family: "ZCOOL XiaoWei", var(--font-cn), var(--font-jp), serif;
-  font-size: clamp(46px, 5.6vw, 72px);
+  font-family: "VR Hero Calli", var(--font-cn), var(--font-jp), serif;
+  font-size: clamp(54px, 6.8vw, 88px);
   font-weight: 400;
-  line-height: 1.08;
-  letter-spacing: 0.22em;
+  line-height: 1.06;
+  letter-spacing: 0.16em;
   background: linear-gradient(180deg, #1E1B18 0%, #3E352D 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -3291,8 +3299,8 @@ summary:focus-visible,
 
 @media (max-width: 620px) {
   .hero-art-main {
-    font-size: clamp(38px, 10.5vw, 50px);
-    letter-spacing: 0.14em;
+    font-size: clamp(46px, 12vw, 62px);
+    letter-spacing: 0.12em;
   }
   .hero-watermark {
     font-size: 40px;
