@@ -89,6 +89,7 @@
     crateHistory: [],
     crateTimers: [],
     crateSeq: 0,
+    drawerCloseTimer: null,
     loadedCovers: new Set(),
     // remote ambient BGM vinyl deck (preload="none" lazy load)
     bgm: {
@@ -1605,7 +1606,7 @@
     }
   }
 
-  async function openTrackDrawer(id) {
+  async function openTrackDrawer(id, opts = {}) {
     if (!id) return;
     await loadJSON("catalog.json");
     const t = state.trackById.get(id);
@@ -1613,6 +1614,15 @@
       showToast("未在馆藏总账中找到该曲目编号");
       return;
     }
+    if (state.drawerCloseTimer) {
+      clearTimeout(state.drawerCloseTimer);
+      state.drawerCloseTimer = null;
+    }
+    const drawerEl = $("#specimen-drawer");
+    const backdropEl = $("#drawer-backdrop");
+    drawerEl.classList.remove("is-closing");
+    backdropEl.classList.remove("is-closing");
+    drawerEl.classList.toggle("is-from-crate", Boolean(opts.fromCrate));
 
     stopPreviewAudio();
     $("#drawer-id").textContent = `${t.id} · ${t.shelf}`;
@@ -1819,10 +1829,33 @@
   }
 
   function closeDrawer() {
+    const drawerEl = $("#specimen-drawer");
+    const backdropEl = $("#drawer-backdrop");
+    if (drawerEl.hidden) return;
     stopPreviewAudio();
-    $("#drawer-backdrop").hidden = true;
-    $("#specimen-drawer").hidden = true;
-    releaseDialog($("#specimen-drawer"));
+    if (state.drawerCloseTimer) {
+      clearTimeout(state.drawerCloseTimer);
+      state.drawerCloseTimer = null;
+    }
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      backdropEl.hidden = true;
+      drawerEl.hidden = true;
+      drawerEl.classList.remove("is-closing", "is-from-crate");
+      backdropEl.classList.remove("is-closing");
+      releaseDialog(drawerEl);
+      return;
+    }
+    drawerEl.classList.add("is-closing");
+    backdropEl.classList.add("is-closing");
+    state.drawerCloseTimer = setTimeout(() => {
+      state.drawerCloseTimer = null;
+      backdropEl.hidden = true;
+      drawerEl.hidden = true;
+      drawerEl.classList.remove("is-closing", "is-from-crate");
+      backdropEl.classList.remove("is-closing");
+      releaseDialog(drawerEl);
+    }, 240);
   }
 
   /* ==================== 盲盒抽碟：实体唱片架物理翻牌（少播宝藏 / 久违遗珠） ==================== */
@@ -1963,6 +1996,7 @@
     const reason = formatTreasureReason(chosen);
 
     const body = $("#blindbox-body");
+    $("#blindbox-modal").classList.remove("is-handoff");
     body.className = "blindbox-body crate-body";
     body.innerHTML = `
       <div class="crate-stage is-preparing" id="crate-stage" aria-live="polite">
@@ -1992,6 +2026,7 @@
         <h3 style="margin:0 0 4px;font-size:20px;">${esc(pick.title)}</h3>
         <div class="muted" style="font-size:13px;">${esc(pick.artist)} · 《${esc(pick.album)}》${pick.year ? ` (${pick.year})` : ""}</div>
         <div class="crate-auto-hint" id="crate-auto-hint">即将自动滑开右侧档案卡…</div>
+        <div class="crate-countdown" aria-hidden="true"><div class="crate-countdown-fill"></div></div>
         <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
           <button type="button" class="action-btn" id="bb-open-drawer">立即打开档案卡</button>
           <button type="button" class="ghost-btn" id="bb-again">再挑一张</button>
@@ -2009,16 +2044,32 @@
     const winnerCard = cards[cards.length - 1];
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const openNow = () => {
+    let handingOff = false;
+    const handoffToDrawer = () => {
+      if (handingOff) return;
+      handingOff = true;
       clearCrateTimers();
-      $("#blindbox-modal").hidden = true;
-      releaseDialog($("#blindbox-dialog"));
-      openTrackDrawer(pick.id);
+      const modalEl = $("#blindbox-modal");
+      if (reduced) {
+        modalEl.classList.remove("is-handoff");
+        modalEl.hidden = true;
+        openTrackDrawer(pick.id, { fromCrate: true });
+        return;
+      }
+      modalEl.classList.add("is-handoff");
+      const openTid = setTimeout(() => {
+        openTrackDrawer(pick.id, { fromCrate: true });
+      }, 120);
+      const hideTid = setTimeout(() => {
+        modalEl.hidden = true;
+        modalEl.classList.remove("is-handoff");
+      }, 390);
+      state.crateTimers.push(openTid, hideTid);
     };
 
-    $("#bb-open-drawer").addEventListener("click", openNow);
+    $("#bb-open-drawer").addEventListener("click", handoffToDrawer);
     winnerCard?.addEventListener("click", () => {
-      if (winnerCard.classList.contains("is-pulled")) openNow();
+      if (winnerCard.classList.contains("is-pulled")) handoffToDrawer();
     });
     $("#bb-again").addEventListener("click", openBlindboxModal);
 
@@ -2071,8 +2122,8 @@
       resultEl?.classList.add("is-visible");
       const autoTimer = setTimeout(() => {
         if (seq !== state.crateSeq || $("#blindbox-modal").hidden) return;
-        openNow();
-      }, 950);
+        handoffToDrawer();
+      }, 1650);
       state.crateTimers.push(autoTimer);
     };
 
@@ -2109,7 +2160,9 @@
 
   function closeBlindbox() {
     clearCrateTimers();
-    $("#blindbox-modal").hidden = true;
+    const modalEl = $("#blindbox-modal");
+    modalEl.classList.remove("is-handoff");
+    modalEl.hidden = true;
     releaseDialog($("#blindbox-dialog"));
   }
 
