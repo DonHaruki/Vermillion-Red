@@ -329,9 +329,17 @@
     const el = $("#view-overview");
     el.innerHTML = `
       <header class="hero-header">
-        <div>
+        <div class="hero-sleeve">
+          <span class="hero-watermark" aria-hidden="true">VERMILLION-RED</span>
           <div class="kicker">Vermillion-Red · 小明藏音</div>
-          <h1 class="hero-title">朱红音志：一座私人无损听歌馆藏</h1>
+          <h1 class="hero-title hero-title-art">
+            <span class="hero-art-main"><span class="hero-art-lead">朱</span>红音志</span>
+            <span class="hero-art-sub">
+              <span class="hero-art-rule" aria-hidden="true"></span>
+              <span class="hero-art-tagline">一座私人无损听歌馆藏</span>
+              <span class="mono hero-art-cat" aria-hidden="true">CAT. 2024–2026</span>
+            </span>
+          </h1>
           <p class="hero-lead">
             自 ${esc(s.first_ever.date.slice(0, 10))} 按下第一首《${esc(s.first_ever.title)}》起，
             这座和纸书志式的馆藏持续记录本地无损播放的每一个整点、每一枚昭和旧物与传统色相，以及字里行间的呼吸留白。
