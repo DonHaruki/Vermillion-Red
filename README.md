@@ -1,8 +1,10 @@
-# 朱红音志 · Vermillion-Red
+# 朱红音志 · 小明藏音（Vermillion-Red）
 
 一座以**和纸书志 · 朱红点缀**美学构筑的交互式私人无损听歌馆藏，用于记录本地 `foobar2000` 聆听历程、昭和旧物与传统色相、歌词词境与听觉呼吸节奏，以及三卷人文随笔。
 
 - **在线馆藏**：https://donharuki.github.io/Vermillion-Red/
+- **访问与抓取约定**：仅供自用与亲友浏览，已配置 `docs/robots.txt` 与 `noindex,nofollow,noarchive,noimageindex,noai,noimageai` 谢绝搜索引擎收录与 AI 语料抓取。
+- **署名**：小明（DonHaruki）藏；阅览室三卷随笔系基于本地曲库实算并由 AI 协助整理。
 
 ## 六座展厅（v2 交互馆藏）
 

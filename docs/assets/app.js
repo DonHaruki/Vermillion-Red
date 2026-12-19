@@ -316,7 +316,7 @@
     el.innerHTML = `
       <header class="hero-header">
         <div>
-          <div class="kicker">Vermillion-Red · Private Music Archive</div>
+          <div class="kicker">Vermillion-Red · 小明藏音</div>
           <h1 class="hero-title">朱红音志：一座私人无损听歌馆藏</h1>
           <p class="hero-lead">
             自 ${esc(s.first_ever.date.slice(0, 10))} 按下第一首《${esc(s.first_ever.title)}》起，
@@ -1479,7 +1479,7 @@
         <div>
           <div class="kicker">Hall V · Reading Room</div>
           <h1 class="hero-title">三卷随笔阅览室</h1>
-          <p class="hero-lead">正文中带朱红虚线下划线的《歌名》均已与馆藏总账打通——点击即可从右侧滑出对应藏品档案卡（含封面、呼吸条与 30s 试听），边读边查证无需离页。</p>
+          <p class="hero-lead">三卷随笔系基于小明本地曲库实算并由 AI 协助整理的阅读本（区别于纯手工原创）。正文中带朱红虚线下划线的《歌名》均已与馆藏总账打通——点击即可从右侧滑出对应藏品档案卡。</p>
         </div>
         <aside class="hero-side">
           <div class="milestone-label">排版舒适度</div>
