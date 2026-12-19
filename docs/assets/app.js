@@ -89,6 +89,7 @@
     crateHistory: [],
     crateTimers: [],
     crateSeq: 0,
+    loadedCovers: new Set(),
     // remote ambient BGM vinyl deck (preload="none" lazy load)
     bgm: {
       tracks: [],
@@ -141,7 +142,7 @@
     if (!cover) {
       return `<span class="cover-frame ${sizeClass}"><span class="cover-fallback">${esc(ch)}</span></span>`;
     }
-    return `<span class="cover-frame ${sizeClass}"><img src="${esc(cover)}" alt="${esc(altText || "专辑封面")}" loading="lazy" decoding="async" /></span>`;
+    return `<span class="cover-frame ${sizeClass}"><img src="${esc(cover)}" alt="${esc(altText || "专辑封面")}" loading="lazy" decoding="async" data-cover-retry="1" /></span>`;
   }
 
   function showToast(msg) {
@@ -1909,6 +1910,43 @@
     state.crateTimers = [];
   }
 
+  function preloadCover(url, timeoutMs = 2600) {
+    if (!url) return Promise.resolve(false);
+    if (state.loadedCovers.has(url)) return Promise.resolve(true);
+
+    const tryOnce = (src) => new Promise((resolve) => {
+      const img = new Image();
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(tm);
+        img.onload = null;
+        img.onerror = null;
+        resolve(ok);
+      };
+      const tm = setTimeout(() => finish(false), timeoutMs);
+      img.onload = () => {
+        if (typeof img.decode === "function") {
+          img.decode().then(() => finish(true)).catch(() => finish(true));
+        } else {
+          finish(true);
+        }
+      };
+      img.onerror = () => finish(false);
+      img.src = src;
+    });
+
+    return tryOnce(url).then((ok) => {
+      if (ok) { state.loadedCovers.add(url); return true; }
+      const retryUrl = url + (url.includes("?") ? "&" : "?") + "_r=1";
+      return tryOnce(retryUrl).then((ok2) => {
+        if (ok2) state.loadedCovers.add(url);
+        return ok2;
+      });
+    });
+  }
+
   async function openBlindboxModal() {
     clearCrateTimers();
     const seq = state.crateSeq;
@@ -1927,16 +1965,19 @@
     const body = $("#blindbox-body");
     body.className = "blindbox-body crate-body";
     body.innerHTML = `
-      <div class="crate-stage" aria-live="polite">
+      <div class="crate-stage is-preparing" id="crate-stage" aria-live="polite">
         <div class="crate-stack" id="crate-stack">
           ${deck.map((t, i) => {
             const isWinner = i === deck.length - 1;
             const hiddenCls = i > 4 ? "is-hidden-back" : "";
+            const ch = (t.artist || "音").trim().slice(0, 1);
+            const preLoaded = t.cover && state.loadedCovers.has(t.cover);
             return `
               <div class="crate-card ${isWinner ? "is-winner" : ""} ${hiddenCls}" data-crate-i="${i}" style="--d:${i};" ${isWinner ? `title="点击立即打开档案卡"` : ""}>
                 ${isWinner ? `<span class="crate-vinyl" aria-hidden="true"></span>` : ""}
                 <div class="crate-cover">
-                  ${t.cover ? `<img src="${esc(t.cover)}" alt="${esc(t.artist)}" decoding="async" />` : `<div class="cover-fallback" style="width:100%;height:100%;"></div>`}
+                  <span class="crate-cover-bg" aria-hidden="true">${esc(ch)}</span>
+                  ${t.cover ? `<img src="${esc(t.cover)}" data-cover-url="${esc(t.cover)}" class="${preLoaded ? "is-loaded" : ""}" alt="${esc(t.artist)}" decoding="async" data-cover-retry="1" />` : ""}
                   <div class="crate-card-cap">${esc(t.artist)} · ${esc(t.title)}</div>
                 </div>
               </div>
@@ -1945,7 +1986,7 @@
         </div>
         <div class="crate-slot" aria-hidden="true"></div>
       </div>
-      <div class="crate-status mono" id="crate-live-label">正在拨动唱片架…</div>
+      <div class="crate-status mono" id="crate-live-label">正在取碟备封（0/${deck.length}）…</div>
       <div class="crate-result" id="crate-result">
         <div class="crate-reason">${esc(reason)}</div>
         <h3 style="margin:0 0 4px;font-size:20px;">${esc(pick.title)}</h3>
@@ -1961,6 +2002,7 @@
     $("#blindbox-modal").hidden = false;
     activateDialog($("#blindbox-dialog"));
 
+    const stageEl = $("#crate-stage");
     const cards = $$(".crate-card", body);
     const liveLbl = $("#crate-live-label");
     const resultEl = $("#crate-result");
@@ -1979,6 +2021,48 @@
       if (winnerCard.classList.contains("is-pulled")) openNow();
     });
     $("#bb-again").addEventListener("click", openBlindboxModal);
+
+    // 即时点亮每张完成解码的图片
+    $$(".crate-cover img", body).forEach((img) => {
+      const markOk = () => {
+        img.classList.add("is-loaded");
+        if (img.dataset.coverUrl) state.loadedCovers.add(img.dataset.coverUrl);
+      };
+      if (img.complete && img.naturalWidth > 0) markOk();
+      else img.addEventListener("load", markOk, { once: true });
+    });
+
+    // 先并发预加载并解码全部 10 张封面（最多等待 3.2s），避免翻过时白屏
+    let loadedCnt = 0;
+    const total = deck.length;
+    const updateProg = () => {
+      if (seq !== state.crateSeq || !liveLbl) return;
+      liveLbl.textContent = loadedCnt < total
+        ? `正在取碟备封（${loadedCnt}/${total}）…`
+        : "正在拨动唱片架…";
+    };
+    const preloadAll = Promise.all(
+      deck.map((t) =>
+        preloadCover(t.cover, 2600).then((ok) => {
+          loadedCnt += 1;
+          if (ok && seq === state.crateSeq) {
+            const im = body.querySelector(`img[data-cover-url="${CSS.escape(t.cover)}"]`);
+            if (im) im.classList.add("is-loaded");
+          }
+          updateProg();
+          return ok;
+        })
+      )
+    );
+    await Promise.race([
+      preloadAll,
+      new Promise((resolve) => {
+        const gt = setTimeout(resolve, 3200);
+        state.crateTimers.push(gt);
+      }),
+    ]);
+    if (seq !== state.crateSeq) return;
+    stageEl?.classList.remove("is-preparing");
 
     const revealWinner = () => {
       if (seq !== state.crateSeq) return;
@@ -2000,6 +2084,7 @@
       return;
     }
 
+    if (liveLbl && deck[0]) liveLbl.textContent = `${deck[0].artist} · ${deck[0].title}`;
     // 递增减速间隔：哗啦哗啦快速拨过 → 逐渐慢下停在命中唱片
     const delays = [80, 85, 95, 110, 130, 160, 200, 255, 330];
     let elapsed = 90;
@@ -2203,6 +2288,18 @@
         navigate(el.dataset.route);
       });
     });
+
+    document.body.addEventListener("error", (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== "IMG" || !img.dataset.coverRetry) return;
+      if (img.dataset.coverRetried) return;
+      img.dataset.coverRetried = "1";
+      const rawSrc = img.dataset.coverUrl || img.getAttribute("src") || "";
+      if (!rawSrc || !rawSrc.includes("assets/covers/")) return;
+      setTimeout(() => {
+        img.src = rawSrc + (rawSrc.includes("?") ? "&" : "?") + "_r=1";
+      }, 450);
+    }, true);
 
     document.body.addEventListener("click", (e) => {
       const trackTrigger = e.target.closest("[data-open-track]");
