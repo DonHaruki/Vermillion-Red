@@ -1320,19 +1320,71 @@ summary:focus-visible,
   color: var(--vermillion);
 }
 
+#font-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+}
+
+#font-toggle .seg-btn {
+  text-align: center;
+  padding: 7px 12px;
+}
+
 .essay-article {
   background: var(--card);
   border: 1px solid var(--line);
   padding: 40px clamp(24px, 5vw, 60px) 48px;
   box-shadow: var(--shadow-card);
-  font-size: 16.5px;
-  line-height: 1.95;
+  font-size: 16px;
+  line-height: 1.92;
+  letter-spacing: 0.015em;
   max-width: 780px;
+  transition: max-width 220ms ease;
+}
+
+.essay-h1 {
+  margin: 0 0 22px;
+  font-size: 30px;
+  line-height: 1.3;
 }
 
 .essay-article.is-relaxed {
-  font-size: 18px;
-  line-height: 2.08;
+  font-size: 20px;
+  line-height: 2.16;
+  letter-spacing: 0.045em;
+  max-width: 860px;
+}
+
+.essay-article.is-relaxed .essay-h1 {
+  font-size: 35px;
+}
+
+.essay-article.is-relaxed h2 {
+  font-size: 26px;
+  margin: 44px 0 18px;
+}
+
+.essay-article.is-relaxed h3 {
+  font-size: 21px;
+  margin: 32px 0 14px;
+}
+
+.essay-article.is-relaxed p {
+  margin: 0 0 1.55em;
+}
+
+.essay-article.is-relaxed .essay-note {
+  font-size: 16.5px;
+  padding: 16px 20px;
+}
+
+.essay-article.is-relaxed .essay-table {
+  font-size: 15.5px;
+}
+
+.essay-article.is-relaxed blockquote {
+  font-size: 18.5px;
 }
 
 .essay-article h2 {

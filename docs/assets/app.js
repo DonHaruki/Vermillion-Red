@@ -1536,7 +1536,7 @@
         </aside>
         <article class="essay-article ${state.essayRelaxed ? "is-relaxed" : ""}" id="essay-article">
           <div class="kicker" style="margin-bottom:6px;">${esc(active.volume)} · ${esc(active.subtitle)}</div>
-          <h1 style="margin:0 0 22px;font-size:30px;line-height:1.3;">${esc(active.title)}</h1>
+          <h1 class="essay-h1">${esc(active.title)}</h1>
           ${active.html}
         </article>
       </div>
@@ -1556,6 +1556,8 @@
       state.essayRelaxed = btn.dataset.rel === "1";
       $$("#font-toggle .seg-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
       $("#essay-article").classList.toggle("is-relaxed", state.essayRelaxed);
+      try { localStorage.setItem("vr_essay_relaxed", state.essayRelaxed ? "1" : "0"); } catch {}
+      showToast(state.essayRelaxed ? "已切至舒展大字（20px · 宽行距）" : "已切至标准书志（16px）");
     });
 
     $$(".toc-link", el).forEach((a) => {
@@ -2798,6 +2800,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     let savedTheme = "day";
     try { savedTheme = localStorage.getItem("vr_theme") || "day"; } catch {}
+    try { state.essayRelaxed = localStorage.getItem("vr_essay_relaxed") === "1"; } catch {}
     applyTheme(savedTheme);
     bindGlobalEvents();
     const parsed = parseHash();
