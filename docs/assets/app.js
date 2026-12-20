@@ -1215,7 +1215,7 @@
                     <td class="num">${numVal(ra.outro_sec, "s")}</td>
                     <td class="num">${numVal(ra.breath_ratio, "%")}</td>
                     <td class="num">${numVal(ra.mora_per_sec_vocal)}</td>
-                    <td><span class="pill">${esc((ra.dominant_quadrant || "—").split(" ")[0])} ${ra.quadrant_share_pct ?? ""}%</span></td>
+                    <td><span class="pill">${esc((ra.dominant_quadrant || "—").split(" ")[0])} ${(ra.quadrant_share_pct && typeof ra.quadrant_share_pct === "object" ? ra.quadrant_share_pct[ra.dominant_quadrant] : ra.quadrant_share_pct) ?? ""}%</span></td>
                     <td class="jp muted" style="font-size:12.5px;">${esc(sigs.join(" · "))}</td>
                   </tr>
                 `;
@@ -1340,10 +1340,11 @@
     paintWave();
 
     VRCharts.renderQuadrantChart($("#chart-quadrant"), r.quadrant_points, (id) => openTrackDrawer(id));
-    VRCharts.renderThemeBars($("#chart-themes"), c.themes, c.total_themed_wtf, state.activeTheme, (theme) => {
+    const onThemeSelect = (theme) => {
       state.activeTheme = state.activeTheme === theme ? null : theme;
-      VRCharts.renderThemeBars($("#chart-themes"), c.themes, c.total_themed_wtf, state.activeTheme);
-    });
+      VRCharts.renderThemeBars($("#chart-themes"), c.themes, c.total_themed_wtf, state.activeTheme, onThemeSelect);
+    };
+    VRCharts.renderThemeBars($("#chart-themes"), c.themes, c.total_themed_wtf, state.activeTheme, onThemeSelect);
 
     $("#wave-mode-switch").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-wm]");
@@ -1601,7 +1602,6 @@
       state.previewCache.set(key, out);
       return out;
     } catch {
-      state.previewCache.set(key, null);
       return null;
     } finally {
       if (timer) clearTimeout(timer);
@@ -1627,6 +1627,7 @@
     drawerEl.classList.toggle("is-from-crate", Boolean(opts.fromCrate));
 
     stopPreviewAudio();
+    state.drawerTrackId = t.id;
     $("#drawer-id").textContent = `${t.id} · ${t.shelf}`;
     const hours = ((t.dur * t.plays) / 3600).toFixed(2);
     const hasBreath = t.intro !== null && t.dur > 0;
@@ -1743,6 +1744,9 @@
       btn.disabled = true;
       btn.textContent = "检索中…";
       const hit = await fetchItunesPreview(t.artist, t.title);
+      if (!btn.isConnected || state.drawerTrackId !== t.id || $("#specimen-drawer").hidden) {
+        return;
+      }
       if (!hit || !hit.url) {
         btn.textContent = "未命中试听";
         area.innerHTML = `<span class="muted">iTunes 暂未收录此曲试听片段，可直达：</span><a href="${amUrl}" target="_blank" rel="noopener noreferrer">Apple Music ↗</a><a href="${ytUrl}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>`;
@@ -1834,6 +1838,7 @@
     const drawerEl = $("#specimen-drawer");
     const backdropEl = $("#drawer-backdrop");
     if (drawerEl.hidden) return;
+    state.drawerTrackId = null;
     stopPreviewAudio();
     if (state.drawerCloseTimer) {
       clearTimeout(state.drawerCloseTimer);

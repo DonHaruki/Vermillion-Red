@@ -861,11 +861,11 @@ def enrich_with_analysis(records: list[dict[str, Any]]) -> tuple[dict[str, Any],
     ]
     extra_cands.sort(key=lambda r: -r["plays"])
     for r in extra_cands[:72]:
-        if r["blank"] >= 30 and r["mora"] >= 3.2:
+        if r["blank"] >= 30 and r["mora"] >= 2.04:
             q = "Q1"
-        elif r["blank"] >= 30 and r["mora"] < 3.2:
+        elif r["blank"] >= 30 and r["mora"] < 2.04:
             q = "Q2"
-        elif r["blank"] < 30 and r["mora"] < 3.2:
+        elif r["blank"] < 30 and r["mora"] < 2.04:
             q = "Q3"
         else:
             q = "Q4"
