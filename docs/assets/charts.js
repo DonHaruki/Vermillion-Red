@@ -70,6 +70,12 @@
     return node;
   }
 
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[m]));
+  }
+
   function showTip(evt, htmlContent) {
     const tip = document.getElementById("chart-tooltip");
     if (!tip) return;
@@ -385,7 +391,7 @@
         });
         dot.style.cursor = "pointer";
         bindTip(dot, () =>
-          `<strong>${s.name}</strong><br>进度区段：${labels[i]}<br>密度：${v.toFixed(2)} 音拍/秒`
+          `<strong>${esc(s.name)}</strong><br>进度区段：${esc(labels[i])}<br>密度：${v.toFixed(2)} 音拍/秒`
         );
         svg.appendChild(dot);
       });
@@ -420,7 +426,7 @@
     const minY = Math.max(0, Math.floor(Math.min(...moras) * 2) / 2 - 0.3);
     const maxY = Math.ceil(Math.max(...moras) * 2) / 2 + 0.4;
     const midX = 30;
-    const midY = 3.2;
+    const midY = 2.04;
 
     const xOf = (v) => m.l + ((v - minX) / (maxX - minX || 1)) * iw;
     const yOf = (v) => m.t + ih - ((v - minY) / (maxY - minY || 1)) * ih;
@@ -508,7 +514,7 @@
         }, p.title.length > 10 ? p.title.slice(0, 10) + "…" : p.title));
       }
       bindTip(g, () =>
-        `<strong>${p.artist}《${p.title}》</strong><br>` +
+        `<strong>${esc(p.artist)}《${esc(p.title)}》</strong><br>` +
         `${p.q} · 播放 ${p.plays} 次<br>` +
         `留白 ${p.blank}% · 前奏 ${p.intro}s · 密度 ${p.mora} 拍/秒`
       );
@@ -535,19 +541,19 @@
       btn.type = "button";
       btn.className = "artist-bar-btn";
       if (activeTheme === t.theme) {
-        btn.style.background = "#EFEAE0";
-        btn.style.borderBottomColor = COLORS.vermillion;
+        btn.style.background = isNight() ? "rgba(223, 86, 75, 0.14)" : "#EFEAE0";
+        btn.style.borderBottomColor = pal().vermillion;
       }
       const isWarm = t.lift >= 1.0;
       btn.innerHTML = `
         <div class="artist-bar-top">
-          <span><strong>${t.theme}</strong></span>
+          <span><strong>${esc(t.theme)}</strong></span>
           <span class="mono" style="font-size:12px;color:var(--ink-soft)">${pct.toFixed(1)}% · ×${t.lift.toFixed(2)}</span>
         </div>
         <div class="artist-bar-track">
           <div class="artist-bar-fill" style="width:${(pct / maxShare) * 100}%;background:${isWarm ? COLORS.vermillion : COLORS.indigo}"></div>
         </div>
-        <div style="font-size:11.5px;color:var(--ink-muted)">核心词：${(t.top_words || []).slice(0, 5).map((w) => w.word).join(" / ")}</div>
+        <div style="font-size:11.5px;color:var(--ink-muted)">核心词：${esc((t.top_words || []).slice(0, 5).map((w) => w.word).join(" / "))}</div>
       `;
       btn.addEventListener("click", () => onSelect && onSelect(t.theme));
       wrap.appendChild(btn);
@@ -597,7 +603,7 @@
       const clickable = onClusterClick && c.local_tracks > 0 && (c.filter_artist || c.filter_shelf);
       hit.style.cursor = clickable ? "pointer" : "default";
       bindTip(hit, () =>
-        `<strong>${c.cluster}</strong><br>${c.role}<br>` +
+        `<strong>${esc(c.cluster)}</strong><br>${esc(c.role)}<br>` +
         `本地：${c.local_tracks} 轨 / ${c.local_plays} 播 (${lPct[i].toFixed(1)}%)<br>` +
         `云端 Top100：${c.ne_tracks} 轨 / ${c.ne_plays} 播 (${nPct[i].toFixed(1)}%)` +
         (clickable ? `<br><span style="color:#E7B5AF">点击前往唱片架查看 →</span>` : "")
@@ -654,7 +660,7 @@
         fill: col, rx: 1,
       });
       bindTip(rect, () =>
-        `<strong>${e.era}</strong><br>${e.note}<br>` +
+        `<strong>${esc(e.era)}</strong><br>${esc(e.note)}<br>` +
         (mode === "meta"
           ? `平台表象：${e.meta_tracks} 首 (${e.meta_pct}%)`
           : `初版考证：${e.real_tracks} 首 / ${e.real_plays} 播 (${e.real_plays_pct}%) · ${e.real_hours}h`)
