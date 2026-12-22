@@ -1,0 +1,58 @@
+name: Validate Vermillion-Red PR
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Verify site source and data
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check docs/assets/app.js
+          node --check docs/assets/charts.js
+
+      - name: Check Python syntax without running local sync
+        run: python3 -m py_compile sync.py privacy_audit.py
+
+      - name: Verify static site and data
+        run: |
+          test -s docs/index.html
+          test -s docs/robots.txt
+          test -s docs/assets/style.css
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          paths = [
+              Path("docs/manifest.webmanifest"),
+              *(Path("docs/data") / name for name in (
+                  "bgm.json", "cabinet.json", "catalog.json",
+                  "essays.json", "summary.json",
+              )),
+          ]
+          for path in paths:
+              try:
+                  with path.open(encoding="utf-8") as stream:
+                      json.load(stream)
+              except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                  raise SystemExit(f"Invalid or missing JSON: {path} ({type(exc).__name__})")
+          print(f"Validated {len(paths)} JSON/manifest files.")
+          PY
