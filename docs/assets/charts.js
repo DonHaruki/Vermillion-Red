@@ -232,6 +232,23 @@
       }
     }
 
+    // 当前整点的轻量轮廓。原有柱条与折线的钻取交互不受影响。
+    svg.appendChild(el("rect", {
+      x: m.l + new Date().getHours() * step,
+      y: m.t + 1,
+      width: step,
+      height: ih - 2,
+      fill: "none",
+      stroke: C.vermillion,
+      "stroke-width": 1.4,
+      "stroke-dasharray": "4 3",
+      "pointer-events": "none",
+      "aria-hidden": "true",
+      "data-vr-now-marker": "1",
+      "data-vr-start": m.l,
+      "data-vr-step": step,
+    }));
+
     // X 轴标签
     for (let h = 0; h < 24; h += 2) {
       svg.appendChild(el("text", {
