@@ -539,6 +539,8 @@
     };
 
     VRCharts.renderCircadianChart($("#chart-circadian"), s.circadian.local_counts, s.circadian.netease_counts, state.circadianMode, onHourDrill);
+    VRExperiments.attachCircadian({ chart: $("#chart-circadian"), counts: s.circadian.local_counts,
+      loadTracks: async () => (await loadJSON("catalog.json")).tracks || [], onOpen: openTrackDrawer, notify: showToast });
     VRCharts.renderTimelineChart($("#chart-timeline"), s.monthly, onMonthDrill);
 
     $("#circ-mode").addEventListener("click", (e) => {
@@ -547,6 +549,8 @@
       state.circadianMode = btn.dataset.mode;
       $$("#circ-mode .seg-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
       VRCharts.renderCircadianChart($("#chart-circadian"), s.circadian.local_counts, s.circadian.netease_counts, state.circadianMode, onHourDrill);
+    VRExperiments.attachCircadian({ chart: $("#chart-circadian"), counts: s.circadian.local_counts,
+      loadTracks: async () => (await loadJSON("catalog.json")).tracks || [], onOpen: openTrackDrawer, notify: showToast });
     });
 
     $("#ov-blindbox").addEventListener("click", openBlindboxModal);
@@ -1909,6 +1913,8 @@
       navigate("catalog");
     });
 
+    VRExperiments.attachDrawer({ container: $("#drawer-body"), track: t,
+      tracks: state.catalog.tracks || [], onOpen: openTrackDrawer, notify: showToast });
     $("#drawer-backdrop").hidden = false;
     $("#specimen-drawer").hidden = false;
     activateDialog($("#specimen-drawer"));
@@ -1998,8 +2004,10 @@
   function pickWeightedTreasure(pool) {
     let cand = pool.filter((x) => !state.crateHistory.includes(x.track.id));
     if (!cand.length) {
+      const previous = state.crateHistory[state.crateHistory.length - 1];
       state.crateHistory = [];
-      cand = pool;
+      const fresh = pool.filter((x) => x.track.id !== previous);
+      cand = fresh.length ? fresh : pool;
     }
     const totalW = cand.reduce((s, x) => s + x.weight, 0);
     let r = Math.random() * totalW;
@@ -2084,8 +2092,10 @@
       showToast("曲库暂无已播宝藏曲目可供抽取");
       return;
     }
-    const { chosen, deck } = pickWeightedTreasure(pool);
+    const { chosen, deck: animatedDeck } = pickWeightedTreasure(pool);
     const pick = chosen.track;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const deck = reduced ? [pick] : animatedDeck;
     const reason = formatTreasureReason(chosen);
 
     const body = $("#blindbox-body");
@@ -2118,8 +2128,8 @@
         <div class="crate-reason">${esc(reason)}</div>
         <h3 style="margin:0 0 4px;font-size:20px;">${esc(pick.title)}</h3>
         <div class="muted" style="font-size:13px;">${esc(pick.artist)} · 《${esc(pick.album)}》${pick.year ? ` (${pick.year})` : ""}</div>
-        <div class="crate-auto-hint" id="crate-auto-hint">即将自动滑开右侧档案卡…</div>
-        <div class="crate-countdown" aria-hidden="true"><div class="crate-countdown-fill"></div></div>
+        <div class="crate-auto-hint" id="crate-auto-hint">${reduced ? "已取出唱片，可打开档案卡或再挑一张。" : "即将自动滑开右侧档案卡…"}</div>
+        ${reduced ? "" : `<div class="crate-countdown" aria-hidden="true"><div class="crate-countdown-fill"></div></div>`}
         <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
           <button type="button" class="action-btn" id="bb-open-drawer">立即打开档案卡</button>
           <button type="button" class="ghost-btn" id="bb-again">再挑一张</button>
@@ -2135,7 +2145,6 @@
     const liveLbl = $("#crate-live-label");
     const resultEl = $("#crate-result");
     const winnerCard = cards[cards.length - 1];
-    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let handingOff = false;
     const handoffToDrawer = () => {
@@ -2165,6 +2174,23 @@
       if (winnerCard.classList.contains("is-pulled")) handoffToDrawer();
     });
     $("#bb-again").addEventListener("click", openBlindboxModal);
+
+    // 减弱动效时直接显示所选唱片，不等九张陪跑封面，不倒计时。
+    if (reduced) {
+      stageEl?.classList.remove("is-preparing");
+      winnerCard?.classList.remove("is-hidden-back");
+      winnerCard?.style.setProperty("--d", "0");
+      winnerCard?.classList.add("is-pulled");
+      $(".crate-cover img", body).forEach((img) => {
+        const markOk = () => { img.classList.add("is-loaded"); if (img.dataset.coverUrl) state.loadedCovers.add(img.dataset.coverUrl); };
+        if (img.complete && img.naturalWidth > 0) markOk();
+        else img.addEventListener("load", markOk, { once: true });
+      });
+      if (liveLbl) liveLbl.textContent = `${pick.id} · ${pick.fmt} · ${fmtDur(pick.dur)}`;
+      resultEl?.classList.add("is-visible");
+      $("#bb-open-drawer")?.focus();
+      return;
+    }
 
     // 即时点亮每张完成解码的图片
     $$(".crate-cover img", body).forEach((img) => {
@@ -2219,14 +2245,6 @@
       }, 1650);
       state.crateTimers.push(autoTimer);
     };
-
-    if (reduced) {
-      cards.slice(0, -1).forEach((c) => c.classList.add("is-flipped"));
-      winnerCard?.classList.remove("is-hidden-back");
-      winnerCard?.style.setProperty("--d", "0");
-      revealWinner();
-      return;
-    }
 
     if (liveLbl && deck[0]) liveLbl.textContent = `${deck[0].artist} · ${deck[0].title}`;
     // 递增减速间隔：哗啦哗啦快速拨过 → 逐渐慢下停在命中唱片
