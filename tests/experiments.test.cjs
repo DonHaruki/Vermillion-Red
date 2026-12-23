@@ -49,3 +49,73 @@ assert.ok(app.includes('const deck = reduced ? [pick] : animatedDeck'));
 assert.ok(app.includes('不等九张陪跑封面，不倒计时'));
 console.log("Experiments: structure distance, receipt field allowlist and totals, hour pool, integration anchors, and repeat avoidance passed.");
 
+
+
+// Test the receipt control through the same attachDrawer entry point used by
+// the site; a small DOM double keeps this deterministic and offline.
+class FakeNode {
+  constructor(tag) {
+    this.tag = tag;
+    this.children = [];
+    this.attrs = {};
+    this.handlers = {};
+    this.className = "";
+    this.textContent = "";
+    this.disabled = false;
+    this.isConnected = true;
+  }
+  append(...nodes) { for (const n of nodes) this.appendChild(n); }
+  appendChild(n) { n.parent = this; this.children.push(n); }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter(n => n !== this); }
+  setAttribute(k,v) { this.attrs[k] = String(v); }
+  addEventListener(type,fn) { this.handlers[type]=fn; }
+  click() { if (!this.disabled) this.handlers.click?.(); }
+  focus() { this.focused = true; }
+  querySelector(selector) {
+    for (const n of this.children) {
+      if (n.className.split(/\s+/).includes(selector.slice(1))) return n;
+      const descendant = n.querySelector(selector);
+      if (descendant) return descendant;
+    }
+    return null;
+  }
+}
+const drawn = [];
+const canvasContext = {
+  measureText: s=>({width:Array.from(s).length*20}),
+  fillRect(){}, fillText(s){drawn.push(s)}, setLineDash(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){}
+};
+sandbox.document = {createElement(tag) {
+  const n=new FakeNode(tag);
+  if(tag==="canvas")n.getContext=()=>canvasContext;
+  return n;
+}};
+const drawer=new FakeNode("div");
+const selections=["a","b","c","d","e","f"].map(id=>sample(id,{last:"private-timestamp",quote:"private-lyric"}));
+let toast="";
+function draw(id) {
+  api.attachDrawer({container:drawer,track:selections.find(t=>t.id===id),tracks:selections,onOpen(){},notify:s=>{toast=s}});
+}
+const receiptActions=()=>drawer.querySelector(".vr-receipt-actions").children;
+const receiptList=()=>drawer.querySelector(".vr-receipt-list");
+const toggle=()=>receiptActions()[0].click();
+draw("a");
+assert.equal(receiptActions()[1].disabled,true,"fewer than three tracks cannot export");
+toggle(); toggle();
+assert.equal(receiptList().children.length,0,"adding the same current track toggles rather than duplicates");
+toggle(); draw("b");toggle();draw("c");toggle();
+assert.equal(receiptList().children.length,3);
+assert.equal(receiptActions()[1].disabled,false,"three tracks enable the export");
+draw("d");toggle();draw("e");toggle();draw("f");toggle();
+assert.equal(receiptList().children.length,5,"the sixth track is rejected");
+assert.match(toast,/最多五首/);
+receiptList().children[0].children[1].click();
+assert.equal(receiptList().children.length,4);
+const canvas=api.makeReceiptCanvas(selections.slice(0,3),new Date(2026,11,23));
+assert.equal(canvas.width,680);
+assert.ok(canvas.height>600);
+assert.ok(drawn.some(x=>x.includes("Track a")) && drawn.some(x=>x.includes("10:00")));
+assert.ok(!drawn.some(x=>x.includes("private-")),"private source fields never enter the image");
+assert.throws(()=>api.makeReceiptCanvas([selections[0],selections[0],selections[1]]),/Invalid receipt selection/);
+console.log("Receipt UI: duplicate toggle, 3–5 limits, removal and canvas whitelist passed.");
