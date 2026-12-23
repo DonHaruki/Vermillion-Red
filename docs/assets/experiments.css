@@ -1,0 +1,61 @@
+/* 独立实验展签，沿用昼夜纸色，不增设全局浮层。 */
+.vr-experiments {
+  display: grid;
+  gap: 12px;
+}
+.vr-experiment-panel {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  min-width: 0;
+}
+.vr-experiment-panel h3 {
+  margin: 0 0 7px;
+  font-size: 14px;
+}
+.vr-experiment-note,
+.vr-now-tools .muted {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+  margin: 4px 0 8px;
+}
+.vr-neighbors {
+  display: grid;
+  gap: 6px;
+}
+.vr-neighbor {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 36px;
+}
+.vr-now-tools,
+.vr-receipt-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vr-now-tools { margin: 7px 0; }
+.vr-now-tools .muted { margin: 0; }
+.vr-receipt-list {
+  padding-inline-start: 1.25em;
+  margin: 8px 0;
+}
+.vr-receipt-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.vr-receipt-line .ghost-btn { flex: 0 0 auto; }
+.vr-experiments button:disabled,
+.vr-now-tools button:disabled { opacity: .58; cursor: default; }
+.vr-experiments button:focus-visible,
+.vr-now-tools button:focus-visible {
+  outline: 2px solid var(--vermillion);
+  outline-offset: 3px;
+}
