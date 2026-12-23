@@ -1847,6 +1847,16 @@ summary:focus-visible,
   font-size: 11px;
   color: var(--ink-muted);
   letter-spacing: 0.12em;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+#archive-export {
+  font-size: 12px;
+  letter-spacing: normal;
 }
 
 [hidden] {
@@ -2069,7 +2079,7 @@ summary:focus-visible,
   justify-content: space-between;
   padding: 6px 2px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1;
   color: var(--ink);
   writing-mode: vertical-rl;
@@ -2421,6 +2431,58 @@ summary:focus-visible,
   border-bottom-style: solid;
 }
 
+/* 唱片档案中的反向铅笔注与原文定位 */
+.drawer-pencil-note {
+  border-top: 1px solid var(--line-soft);
+  padding: 14px 0 0;
+}
+
+.drawer-pencil-note[hidden] { display: none; }
+
+.drawer-pencil-title { margin: 0 0 8px; font-weight: 600; }
+
+.drawer-pencil-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drawer-pencil-link {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 9px;
+  border: 0;
+  border-left: 2px solid var(--line);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.drawer-pencil-link:hover,
+.drawer-pencil-link:focus-visible {
+  background: var(--vermillion-soft);
+  border-left-color: var(--vermillion);
+}
+
+.drawer-pencil-section {
+  color: var(--ink-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.essay-track-link.is-pencil-marked {
+  background: var(--vermillion-soft);
+  border-bottom-style: solid;
+  border-bottom-color: var(--vermillion);
+}
+
+
 .essay-skeleton {
   background: var(--card);
   border: 1px solid var(--line);
@@ -2766,7 +2828,7 @@ summary:focus-visible,
     flex-direction: row;
     justify-content: space-between;
     padding: 3px 6px;
-    font-size: 10.5px;
+    font-size: 12px;
     border-right: none;
     border-top: 1px solid var(--vermillion);
   }
