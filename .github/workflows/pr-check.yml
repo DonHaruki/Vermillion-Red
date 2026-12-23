@@ -29,9 +29,10 @@ jobs:
         run: |
           node --check docs/assets/app.js
           node --check docs/assets/charts.js
+          node --check docs/assets/experiments.js
 
       - name: Test public site feature regressions
-        run: node --test tests/site-features.test.cjs
+        run: node --test tests/site-features.test.cjs tests/experiments.test.cjs
 
       - name: Check Python syntax without running local sync
         run: python3 -m py_compile sync.py privacy_audit.py
@@ -41,6 +42,7 @@ jobs:
           test -s docs/index.html
           test -s docs/robots.txt
           test -s docs/assets/style.css
+          test -s docs/assets/experiments.css
           python3 - <<'PY'
           import json
           from pathlib import Path
