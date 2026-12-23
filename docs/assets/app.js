@@ -77,6 +77,7 @@
     lightboxIdx: 0,
     // search & focus management
     essayIndex: null,
+    essayTrackMentions: new Map(),
     searchSelIdx: -1,
     lastFocused: null,
     activeDialog: null,
@@ -104,6 +105,7 @@
       audio: null,
       loadedIdx: -1,
       pausedByPreview: false,
+      fadeSeq: 0,
     },
   };
 
@@ -166,9 +168,11 @@
       (data.tracks || []).forEach((t) => state.trackById.set(t.id, t));
     }
     if (key === "essays") {
+      state.essayTrackMentions.clear();
       state.essayIndex = (data.essays || []).map((e) => {
         const tmp = document.createElement("div");
         tmp.innerHTML = e.html || "";
+        indexEssayTrackMentions(e, tmp, state.essayTrackMentions);
         return {
           id: e.id,
           volume: e.volume,
@@ -282,8 +286,8 @@
     $$(".nav-tab").forEach((b) => {
       const active = b.dataset.route === route;
       b.classList.toggle("is-active", active);
-      if (active) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
+      b.setAttribute("aria-selected", String(active));
+      b.tabIndex = active ? 0 : -1;
     });
     ROUTES.forEach((r) => {
       const sec = $(`#view-${r}`);
@@ -1497,6 +1501,63 @@
   }
 
   /* ==================== 第五展厅：阅览室（行内歌名直连抽屉） ==================== */
+  // 按现有正文中的明确曲目编号反查，不猜测歌名，也不增加新数据。
+  function indexEssayTrackMentions(essay, root, index) {
+    let section = "卷首";
+    const occurrences = new Map();
+    for (const node of $$("h2[id], h3[id], [data-open-track]", root)) {
+      const id = node.dataset.openTrack;
+      if (!id) {
+        if (node.matches("h2[id], h3[id]")) section = node.textContent.trim();
+        continue;
+      }
+      const occurrence = occurrences.get(id) || 0;
+      occurrences.set(id, occurrence + 1);
+      if (!index.has(id)) index.set(id, []);
+      index.get(id).push({ essayId: essay.id, title: essay.title, volume: essay.volume, section, occurrence });
+    }
+  }
+
+  function renderEssayTrackMentions(trackId, holder) {
+    const mentions = state.essayTrackMentions.get(trackId) || [];
+    if (!mentions.length || !holder.isConnected || state.drawerTrackId !== trackId) return;
+    holder.innerHTML = `
+      <h3 class="milestone-label drawer-pencil-title">随笔铅笔注 · ${mentions.length} 处</h3>
+      <ul class="drawer-pencil-list">
+        ${mentions.map((mention, i) => {
+          const repeated = mentions.filter((m) => m.essayId === mention.essayId).length > 1;
+          return `<li><button type="button" class="drawer-pencil-link" data-pencil-ref="${i}">
+            <span>${esc(mention.volume)} · 《${esc(mention.title)}》</span>
+            <span class="drawer-pencil-section">${esc(mention.section)}${repeated ? ` · 第 ${mention.occurrence + 1} 处` : ""} ↗</span>
+          </button></li>`;
+        }).join("")}
+      </ul>`;
+    holder.hidden = false;
+    $$("[data-pencil-ref]", holder).forEach((b) => {
+      b.addEventListener("click", () => jumpToEssayMention(trackId, mentions[Number(b.dataset.pencilRef)]));
+    });
+  }
+
+  async function jumpToEssayMention(trackId, mention) {
+    if (!mention) return;
+    // 立即关闭抽屉，确保焦点归还不会在滚动定位之后又抢回去。
+    closeDrawer({ immediate: true });
+    await navigate("essays", mention.essayId);
+    if (state.route !== "essays" || state.activeEssayId !== mention.essayId) return;
+    const article = $("#essay-article");
+    const target = article && $$("[data-open-track]", article)
+      .filter((node) => node.dataset.openTrack === trackId)[mention.occurrence];
+    if (!target) {
+      showToast("该处随笔索引暂不可用");
+      return;
+    }
+    target.classList.add("is-pencil-marked");
+    target.focus({ preventScroll: true });
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "center", inline: "nearest" });
+    setTimeout(() => target.classList.remove("is-pencil-marked"), 1500);
+  }
+
   async function renderEssays() {
     const data = await loadJSON("essays.json");
     const list = data.essays || [];
@@ -1508,7 +1569,7 @@
         <div>
           <div class="kicker">Hall V · Reading Room</div>
           <h1 class="hero-title">三卷随笔阅览室</h1>
-          <p class="hero-lead">三卷随笔系基于小明本地曲库实算并由 AI 协助整理的阅读本（区别于纯手工原创）。正文中带朱红虚线下划线的《歌名》均已与馆藏总账打通——点击即可从右侧滑出对应藏品档案卡。</p>
+          <p class="hero-lead">三卷随笔系基于小明本地曲库实算并由 AI 协助整理的阅读本（区别于纯手工原创）。正文中带朱红虚线下划线的《歌名》均已与馆藏总账打通——点击即可从右侧滑出对应藏品档案卡，也可循卡中的随笔铅笔注返回原文。</p>
         </div>
         <aside class="hero-side">
           <div class="milestone-label">排版舒适度</div>
@@ -1572,17 +1633,16 @@
 
   /* ==================== 藏品检视抽屉（墨晕头部 + 30s 试听条） ==================== */
   function stopPreviewAudio() {
-    if (state.audio) {
-      try { state.audio.pause(); } catch {}
-      state.audio.src = "";
-      state.audio = null;
-    }
+    const audio = state.audio;
+    state.audio = null;
     state.audioPlaying = false;
     state.audioTrackId = null;
-    if (state.bgm.pausedByPreview) {
-      state.bgm.pausedByPreview = false;
-      resumeBgmIfReady();
+    if (audio) {
+      try { audio.pause(); } catch {}
+      audio.removeAttribute("src");
+      audio.load();
     }
+    resumeBgmIfReady();
   }
 
   async function fetchItunesPreview(artist, title) {
@@ -1730,6 +1790,8 @@
       ${motifHtml}
       ${quoteHtml}
 
+      <section class="drawer-pencil-note" id="drawer-essay-mentions" aria-label="随笔铅笔注" hidden></section>
+
       <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;">
         <button type="button" class="action-btn" id="drawer-copy-link">复制藏品直达链接</button>
         <button type="button" class="ghost-btn" id="drawer-locate-album">在唱片架定位</button>
@@ -1771,26 +1833,44 @@
         const rem = Math.max(0, Math.ceil(audio.duration - audio.currentTime));
         tm.textContent = `0:${String(rem).padStart(2, "0")}`;
       });
+      function markPreviewStopped() {
+        if (state.audio !== audio) return;
+        tog.textContent = "▶";
+        tog.setAttribute("aria-label", "播放试听");
+        state.audioPlaying = false;
+        resumeBgmIfReady();
+      }
+      audio.addEventListener("pause", markPreviewStopped);
+      audio.addEventListener("error", markPreviewStopped);
       audio.addEventListener("ended", () => {
-        tog.textContent = "▶"; fill.style.width = "0"; tm.textContent = "0:30"; state.audioPlaying = false;
-        if (state.bgm.pausedByPreview) { state.bgm.pausedByPreview = false; resumeBgmIfReady(); }
+        fill.style.width = "0";
+        tm.textContent = "0:30";
+        markPreviewStopped();
       });
       tog.addEventListener("click", async () => {
         if (audio.paused) {
           pauseBgmForPreview();
-          try { await audio.play(); tog.textContent = "❚❚"; state.audioPlaying = true; }
-          catch { showToast("浏览器阻止了播放，请再点一次"); }
+          try {
+            await audio.play();
+            if (state.audio !== audio || audio.paused) return;
+            tog.textContent = "❚❚";
+            tog.setAttribute("aria-label", "暂停试听");
+            state.audioPlaying = true;
+          } catch (err) {
+            if (state.audio !== audio) return;
+            markPreviewStopped();
+            if (err?.name !== "AbortError") showToast("试听未能播放，请再点一次");
+          }
         } else {
-          audio.pause(); tog.textContent = "▶"; state.audioPlaying = false;
-          if (state.bgm.pausedByPreview) { state.bgm.pausedByPreview = false; resumeBgmIfReady(); }
+          audio.pause();
+          markPreviewStopped();
         }
       });
       $("#pv-track").addEventListener("click", (ev) => {
         const rect = ev.currentTarget.getBoundingClientRect();
         if (audio.duration) audio.currentTime = ((ev.clientX - rect.left) / rect.width) * audio.duration;
       });
-      pauseBgmForPreview();
-      try { await audio.play(); tog.textContent = "❚❚"; state.audioPlaying = true; } catch {}
+      // 拉取试听片段只准备播放器，必须由访客明确点击播放。
     });
 
     $$("[data-drawer-motif]", $("#drawer-body")).forEach((b) => {
@@ -1832,9 +1912,15 @@
     $("#drawer-backdrop").hidden = false;
     $("#specimen-drawer").hidden = false;
     activateDialog($("#specimen-drawer"));
+
+    // 随笔尚未加载时不阻塞档案卡；失败或已切换藏品则不显示过期注记。
+    const mentionsHolder = $("#drawer-essay-mentions");
+    loadJSON("essays.json")
+      .then(() => renderEssayTrackMentions(t.id, mentionsHolder))
+      .catch(() => {});
   }
 
-  function closeDrawer() {
+  function closeDrawer({ immediate = false } = {}) {
     const drawerEl = $("#specimen-drawer");
     const backdropEl = $("#drawer-backdrop");
     if (drawerEl.hidden) return;
@@ -1845,7 +1931,7 @@
       state.drawerCloseTimer = null;
     }
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
+    if (reduced || immediate) {
       backdropEl.hidden = true;
       drawerEl.hidden = true;
       drawerEl.classList.remove("is-closing", "is-from-crate");
@@ -2332,6 +2418,53 @@
     try { localStorage.setItem("vr_theme", next); } catch {}
   }
 
+  /* 纸本清册：仅导出已公开的静态目录字段，不附歌词、播放史或路径。 */
+  function publicCatalogMarkdown(catalog) {
+    const cell = (value) => String(value ?? "—")
+      .replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const tracks = catalog.tracks || [];
+    const lines = [
+      "# 朱红音志 · 馆藏清册",
+      "",
+      "仅含公开书目字段，未附歌词、试听资源或播放历史。",
+      "",
+      "馆藏曲目：" + tracks.length + " 首",
+      "",
+      "| 藏品编号 | 曲名 | 歌手 | 唱片 | 年份 | 时长 | 格式 |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      ...tracks.map((t) => "| " + [
+        t.id, t.title, t.artist, t.album, t.year, fmtDur(t.dur), t.fmt
+      ].map(cell).join(" | ") + " |"),
+      "",
+    ];
+    return lines.join("\n");
+  }
+
+  async function exportPublicCatalog(e) {
+    const button = e.currentTarget;
+    button.disabled = true;
+    let url;
+    let link;
+    try {
+      const catalog = await loadJSON("catalog.json");
+      const blob = new Blob([publicCatalogMarkdown(catalog)], { type: "text/markdown;charset=utf-8" });
+      url = URL.createObjectURL(blob);
+      link = document.createElement("a");
+      link.href = url;
+      link.download = "朱红音志_馆藏清册_" + new Date().toISOString().slice(0, 10) + ".md";
+      document.body.appendChild(link);
+      link.click();
+      showToast("已发起公开馆藏清册下载");
+    } catch {
+      showToast("馆藏清册暂未能导出，请稍后重试");
+    } finally {
+      if (link) link.remove();
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+      button.disabled = false;
+    }
+  }
+
   /* ==================== 全局事件委托与初始化 ==================== */
   function bindGlobalEvents() {
     $("#theme-toggle")?.addEventListener("click", () => {
@@ -2348,6 +2481,27 @@
         navigate(el.dataset.route);
       });
     });
+    $("#main-nav").addEventListener("keydown", (e) => {
+      const tabs = $$(".nav-tab", e.currentTarget);
+      const index = tabs.indexOf(document.activeElement);
+      if (index < 0) return;
+      let next;
+      if (e.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+      else if (e.key === "ArrowRight") next = (index + 1) % tabs.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabs.length - 1;
+      else return;
+      e.preventDefault();
+      tabs.forEach((tab, i) => { tab.tabIndex = i === next ? 0 : -1; });
+      tabs[next].focus();
+    });
+    $("#main-nav").addEventListener("focusout", (e) => {
+      if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
+      $$(".nav-tab", e.currentTarget).forEach((tab) => {
+        tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+      });
+    });
+    $("#archive-export").addEventListener("click", exportPublicCatalog);
 
     document.body.addEventListener("error", (e) => {
       const img = e.target;
@@ -2519,20 +2673,44 @@
     return audio;
   }
 
+  function resetBgmVolume(audio) {
+    state.bgm.fadeSeq += 1;
+    if (audio) audio.volume = state.bgm.muted ? 0 : state.bgm.volume;
+  }
+
   function pauseBgmForPreview() {
-    if (state.bgm.playing && state.bgm.audio) {
-      state.bgm.pausedByPreview = true;
-      try { state.bgm.audio.pause(); } catch {}
-    }
+    const audio = state.bgm.audio;
+    if (!audio || audio.paused || audio.ended) return;
+    // 先暂停伴听再打开试听，避免双音源交叠。仅记住确实播放中的伴听。
+    state.bgm.pausedByPreview = state.bgm.playing;
+    audio.pause();
+    state.bgm.playing = false;
+    resetBgmVolume(audio);
+    paintBgmState();
   }
 
   function resumeBgmIfReady() {
-    if (state.bgm.audio && state.bgm.loadedIdx === state.bgm.idx && state.bgm.tracks.length) {
-      state.bgm.audio.play().then(() => {
-        state.bgm.playing = true;
-        paintBgmState();
-      }).catch(() => {});
-    }
+    if (!state.bgm.pausedByPreview) return;
+    state.bgm.pausedByPreview = false;
+    const audio = state.bgm.audio;
+    if (!audio || !audio.paused || state.bgm.loadedIdx !== state.bgm.idx || !state.bgm.tracks.length) return;
+    const seq = ++state.bgm.fadeSeq;
+    audio.volume = 0;
+    audio.play().then(() => {
+      if (seq !== state.bgm.fadeSeq || audio.paused || state.bgm.audio !== audio) return;
+      state.bgm.playing = true;
+      paintBgmState();
+      const start = performance.now();
+      const fadeIn = (now) => {
+        if (seq !== state.bgm.fadeSeq || audio.paused || state.bgm.audio !== audio) return;
+        const progress = Math.min(1, Math.max(0, (now - start) / 300));
+        audio.volume = progress * (state.bgm.muted ? 0 : state.bgm.volume);
+        if (progress < 1) requestAnimationFrame(fadeIn);
+      };
+      requestAnimationFrame(fadeIn);
+    }).catch(() => {
+      if (seq === state.bgm.fadeSeq) resetBgmVolume(audio);
+    });
   }
 
   function syncBgmMediaSession(tr) {
@@ -2544,8 +2722,11 @@
         album: tr.album || "Vermillion-Red",
         artwork: tr.cover ? [{ src: tr.cover, sizes: "512x512", type: "image/webp" }] : [],
       });
-      navigator.mediaSession.setActionHandler("play", () => toggleBgmPlay());
-      navigator.mediaSession.setActionHandler("pause", () => toggleBgmPlay());
+      navigator.mediaSession.setActionHandler("play", () => { if (!state.bgm.playing) toggleBgmPlay(); });
+      navigator.mediaSession.setActionHandler("pause", () => {
+        if (state.bgm.playing) toggleBgmPlay();
+        else state.bgm.pausedByPreview = false;
+      });
       navigator.mediaSession.setActionHandler("previoustrack", () => playBgmStep(-1, true));
       navigator.mediaSession.setActionHandler("nexttrack", () => playBgmStep(1, true));
     } catch {}
@@ -2562,10 +2743,13 @@
     paintBgmTrack(tr);
     updateBgmProgress(0, tr.dur || 0);
 
+    // 主动选择伴听唱片会取消之前挂起的恢复请求。
+    state.bgm.pausedByPreview = false;
+    resetBgmVolume(state.bgm.audio);
     if (autoPlay) {
-      if (state.audioPlaying) {
-        state.bgm.pausedByPreview = false;
-        stopPreviewAudio();
+      if (state.audio && !state.audio.paused) {
+        state.audio.pause();
+        state.audioPlaying = false;
       }
       const audio = getBgmAudio();
       if (state.bgm.loadedIdx !== norm) {
@@ -2574,12 +2758,14 @@
       }
       syncBgmMediaSession(tr);
       audio.play().then(() => {
+        if (state.bgm.loadedIdx !== norm || audio.paused) return;
         state.bgm.playing = true;
         paintBgmState();
-      }).catch(() => {
+      }).catch((err) => {
+        if (state.bgm.loadedIdx !== norm || state.bgm.pausedByPreview || err?.name === "AbortError") return;
         state.bgm.playing = false;
         paintBgmState();
-        showToast("浏览器阻止了自动播放，请点击播放按钮");
+        showToast("伴听未能播放，请点击播放按钮重试");
       });
     } else {
       paintBgmState();
@@ -2591,6 +2777,7 @@
     if (state.bgm.playing && state.bgm.audio) {
       state.bgm.pausedByPreview = false;
       state.bgm.audio.pause();
+      resetBgmVolume(state.bgm.audio);
       state.bgm.playing = false;
       paintBgmState();
       return;
@@ -2760,14 +2947,14 @@
     });
     $("#bgm-mute-btn")?.addEventListener("click", () => {
       state.bgm.muted = !state.bgm.muted;
-      if (state.bgm.audio) state.bgm.audio.volume = state.bgm.muted ? 0 : state.bgm.volume;
+      resetBgmVolume(state.bgm.audio);
       paintBgmState();
     });
     volEl?.addEventListener("input", (e) => {
       const v = Math.max(0, Math.min(1, Number(e.target.value) / 100));
       state.bgm.volume = v;
       state.bgm.muted = v === 0;
-      if (state.bgm.audio) state.bgm.audio.volume = v;
+      resetBgmVolume(state.bgm.audio);
       try { localStorage.setItem("vr_bgm_vol", v.toFixed(2)); } catch {}
       paintBgmState();
     });
