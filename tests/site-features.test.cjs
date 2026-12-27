@@ -16,7 +16,7 @@ function harness() {
   const context = vm.createContext({ document, window, performance: { now: () => 0 }, requestAnimationFrame: (cb) => callbacks.push(cb), setTimeout });
   const marker = app.lastIndexOf("})();");
   const instrumented = app.slice(0, marker)
-    + "globalThis.features={state,indexEssayTrackMentions,publicCatalogMarkdown,pauseBgmForPreview,resumeBgmIfReady,stopPreviewAudio,jumpToEssayMention,renderEssayTrackMentions,overridePaint(){paintBgmState=()=>{};},overrideNavigate(fn){navigate=fn;},overrideClose(fn){closeDrawer=fn;}};\n" + app.slice(marker);
+    + "globalThis.features={state,renderCatalog,indexEssayTrackMentions,publicCatalogMarkdown,pauseBgmForPreview,resumeBgmIfReady,stopPreviewAudio,jumpToEssayMention,renderEssayTrackMentions,overridePaint(){paintBgmState=()=>{};},overrideNavigate(fn){navigate=fn;},overrideClose(fn){closeDrawer=fn;}};\n" + app.slice(marker);
   vm.runInContext(instrumented, context);
   return { ...context.features, document, callbacks };
 }
@@ -110,4 +110,39 @@ test("six ARIA tabs pair with their labelled panels", () => {
     assert.ok(tab.includes('role="tab"') && tab.includes('aria-controls="view-' + route + '"'));
     assert.ok(panel.includes('role="tabpanel"') && panel.includes('aria-labelledby="tab-' + route + '"'));
   }
+});
+
+test("album recent-play sorting uses the newest matching track, with unplayed albums last", async () => {
+  const h = harness();
+  const fixture = [
+    { id: "old", artist: "A", album: "Old", plays: 20, last: "2025-10-01 20:00:00", fmt: "FLAC" },
+    { id: "new-old", artist: "B", album: "New", plays: 1, last: "2024-02-01 20:00:00", fmt: "FLAC" },
+    { id: "new-latest", artist: "B", album: "New", plays: 1, last: "2026-11-01 20:00:00", fmt: "DSD64" },
+    { id: "none", artist: "C", album: "Never", plays: 0, last: null, fmt: "FLAC" },
+  ].map((track) => ({ dur: 180, year: 1989, shelf: "测试架", ...track }));
+  h.state.catalog = { tracks: fixture };
+  const callbacks = new Map();
+  const nodes = new Map();
+  h.document.querySelector = (selector) => {
+    if (!nodes.has(selector)) {
+      nodes.set(selector, {
+        innerHTML: "",
+        textContent: "",
+        addEventListener(event, handler) { callbacks.set(selector + ":" + event, handler); },
+        querySelectorAll() { return []; },
+      });
+    }
+    return nodes.get(selector);
+  };
+  const albumOrder = () => Array.from(nodes.get("#cat-body").innerHTML.matchAll(/data-album-card="([^"]+)"/g), (m) => m[1]);
+  await h.renderCatalog();
+  assert.deepEqual(albumOrder(), ["A|||Old", "B|||New", "C|||Never"]);
+  callbacks.get("#cat-sort:change")({ target: { value: "last_desc" } });
+  assert.deepEqual(albumOrder(), ["B|||New", "A|||Old", "C|||Never"]);
+  callbacks.get("#cat-fmt:change")({ target: { value: "FLAC" } });
+  assert.deepEqual(albumOrder(), ["A|||Old", "B|||New", "C|||Never"]);
+  callbacks.get("#cat-fmt:change")({ target: { value: "" } });
+  assert.deepEqual(albumOrder(), ["B|||New", "A|||Old", "C|||Never"]);
+  callbacks.get("#cat-sort:change")({ target: { value: "plays_desc" } });
+  assert.deepEqual(albumOrder(), ["A|||Old", "B|||New", "C|||Never"]);
 });
