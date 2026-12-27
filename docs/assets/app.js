@@ -715,13 +715,15 @@
           const grpArtist = t.shelf === "编年合辑" ? "群星合辑" : t.artist;
           const k = `${grpArtist}|||${t.album}`;
           if (!map.has(k)) {
-            map.set(k, { key: k, artist: grpArtist, album: t.album, year: t.year, fmt: t.fmt, shelf: t.shelf, cover: t.cover, tracks: [], plays: 0, played: 0, sec: 0, covers: {} });
+            map.set(k, { key: k, artist: grpArtist, album: t.album, year: t.year, fmt: t.fmt, shelf: t.shelf, cover: t.cover, tracks: [], plays: 0, played: 0, sec: 0, last: "", covers: {} });
           }
           const g = map.get(k);
           g.tracks.push(t);
           g.plays += t.plays;
           if (t.plays > 0) g.played += 1;
           g.sec += t.dur * t.plays;
+          // 按当前筛选结果中的最新末播时间聚合（未播专辑留空）。
+          if (t.last && t.last > g.last) g.last = t.last;
           if (t.cover) g.covers[t.cover] = (g.covers[t.cover] || 0) + 1;
           if (t.year && (!g.year || t.year < g.year)) g.year = t.year;
         });
@@ -732,6 +734,7 @@
         });
         albums.sort((a, b) => {
           if (state.catSort === "hours_desc") return b.sec - a.sec;
+          if (state.catSort === "last_desc") return b.last.localeCompare(a.last) || b.plays - a.plays || b.sec - a.sec;
           if (state.catSort === "year_asc") return (a.year || 9999) - (b.year || 9999);
           return b.plays - a.plays || b.sec - a.sec;
         });
